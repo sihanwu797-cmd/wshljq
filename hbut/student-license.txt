@@ -1,0 +1,8 @@
+“Man with Backpack” by vinish.dev. Licensed under CC BY 4.0.
+Source: https://vinish.dev/free-3d-models/casual-people#man-with-backpack
+Original file: https://vinish-models.pages.dev/casual-people/man-with-backpack.glb
+Author: https://vinish.dev/free-3d-models/
+License: https://creativecommons.org/licenses/by/4.0/
+Renamed to student.glb. The original author is not affiliated with this project.
+
+人物模型《Man with Backpack》，作者 vinish.dev，采用知识共享署名 4.0 国际许可协议。原始模型文件在本项目中更名为 student.glb。
