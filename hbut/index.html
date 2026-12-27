@@ -59,12 +59,15 @@ kbd{font:600 12px/1.3 Arial;display:inline-block;padding:2px 5px;margin-right:4p
 #poses{position:absolute;right:24px;bottom:85px;display:flex;flex-direction:column;padding:5px;border-radius:19px;gap:2px;background:#0d232bd4;box-shadow:0 3px 18px #041c2a28}
 #hud:not([data-view="0"]) #poses{display:none}
 #poses button{display:flex;gap:9px;padding:8px 11px;border-radius:14px;font-size:13px;min-height:38px}
+#poses #leap{touch-action:manipulation;color:var(--aqua)}
 #poses button:hover{background:#ffffff24}
 #poses .chosen,#poses .chosen:hover{color:#12352f;background:var(--aqua);font-weight:650}
 #poses kbd{width:20px;margin:0;text-align:center;border-color:#ffffff66;padding:1px}
 #poses .chosen kbd{border-color:#113d394f}
 @media(pointer:coarse),(max-width:760px){#poses{bottom:29px;right:15px;gap:4px}#poses kbd{display:none}#poses button{padding:8px 14px;min-height:43px;font-size:15px}}
 @media(max-height:550px){#poses{bottom:25px;right:12px;flex-direction:row}#poses kbd{display:none}#poses button{padding:7px 11px}#hud[data-view="0"] #mode{bottom:85px}}
+@media(max-height:550px) and (pointer:coarse){#hud[data-view="0"] #mode{bottom:162px}}
+@media(max-height:550px) and (max-width:415px){#poses{display:grid;grid-template-columns:1fr 1fr}}
 #hud[data-view="0"] #notice{bottom:auto;top:84px;max-width:calc(100vw - 36px);text-align:center;white-space:normal}
 @media(max-width:760px){#hud[data-view="0"] #notice{top:68px;left:12px;transform:none;max-width:calc(100vw - 146px);line-height:1.55}}
 </style>
@@ -101,6 +104,7 @@ kbd{font:600 12px/1.3 Arial;display:inline-block;padding:2px 5px;margin-right:4p
  <div id="cine" hidden><div id="sceneLabel"></div><div id="elapsed"></div></div><div class="glass" id="controls"><span><kbd>W A S D</kbd> 移动</span><span><kbd>Shift</kbd> 跑步</span><span><kbd>V</kbd> 人物</span><span><kbd>1–4</kbd> 模式</span><span><kbd>L</kbd> 光照</span><span><kbd>M</kbd> 地图</span><span><kbd>Esc</kbd> 暂停</span></div>
 <div class="credit">© OpenStreetMap contributors</div><div id="notice" class="glass" hidden></div>
 <div id="poses" role="group" aria-label="人物动作" class="glass">
+<button id="leap" aria-keyshortcuts="Space" title="空格"><kbd>␣</kbd><span>跳跃</span></button>
 <button data-pose="1" aria-keyshortcuts="C"><kbd>C</kbd>蹲下</button>
 <button data-pose="2" aria-keyshortcuts="X"><kbd>X</kbd>坐下</button>
 <button data-pose="3" aria-keyshortcuts="Z"><kbd>Z</kbd>趴下</button>
@@ -111,7 +115,7 @@ kbd{font:600 12px/1.3 Arial;display:inline-block;padding:2px 5px;margin-right:4p
 <section id="guidePanel"><h2>漫游指南</h2>
 <p>先选一个起点，再选择浏览方式。按 <b>1</b> 步行、<b>2</b> 沿地标巡航、<b>3</b> 俯看沙盘、<b>4</b> 环绕观察。</p>
 <p>点一次“开始漫游”，直接移动鼠标即可环顾。按 <b>Esc</b> 暂停并释放鼠标。若浏览器不允许锁定鼠标，光标靠近画面边缘可持续转向。<b>WASD</b> 移动，<b>Shift</b> 加速，<b>V</b> 切换背包人物。沙盘用 <b>Q / E</b> 旋转，<b>WASD</b> 平移。环绕时移动鼠标改变角度。两种俯视模式均支持滚轮缩放。</p>
-<p>步行时按 <b>C</b> 蹲下、<b>X</b> 坐在地上、<b>Z</b> 趴下，自动切到第三人称。再按一次或按<b>空格</b>起身。蹲下可慢走，趴下可匍匐，坐下后移动会先起身。手机点右侧动作按钮。坐下和趴下需要足够的平地。</p>
+<p>站立、步行或跑步时按<b>空格</b>跳跃，空中可用 WASD 调整方向，按 <b>V</b> 可切换视角。按 <b>C</b> 蹲下、<b>X</b> 坐在地上、<b>Z</b> 趴下，自动切到第三人称。再按一次或按<b>空格</b>起身。蹲下可慢走，趴下可匍匐，坐下后移动会先起身。手机点右侧动作按钮。坐下和趴下需要足够的平地。</p>
 <p><b>M</b> 地图传送，<b>L</b> 切换晴昼、日落与蓝夜，<b>F</b> 全屏，<b>R</b> 回到起点，<b>Esc</b> 暂停。<b>H</b> 切换画质，<b>P</b> 显示帧率。触屏可用左下摇杆，滑动右侧转向，轻触左下模式键切换浏览方式。</p>
 <p>按米制地图与公开影像重建校园室外环境。部分建筑形状、层数和绿化为估算，未开放室内。起始画面取自 Blender 渲染。进入后可按 H 切换到高清画质，近看红砖、石材与玻璃；手机默认使用精简贴图。</p>
 <details><summary>资料与授权</summary><p>关节控制采用 <a href="https://github.com/mrdoob/three.js/blob/r170/examples/jsm/animation/CCDIKSolver.js" target="_blank" rel="noopener">Three.js CCDIKSolver</a>（r170，MIT）。蹲、坐、趴及移动姿势针对背包人物实时生成。</p><p><a href="https://www.hbut.edu.cn/xyfw/xydt.htm" target="_blank" rel="noopener">湖北工业大学校园地图</a> · <a href="https://dag.hbut.edu.cn/info/1061/1675.htm" target="_blank" rel="noopener">校门沿革</a> · <a href="https://news.hbut.edu.cn/info/1036/19097.htm" target="_blank" rel="noopener">巡司河景观带</a> · <a href="https://jjc.hbut.edu.cn/info/1081/4181.htm" target="_blank" rel="noopener">图书馆广场绿化</a> · <a href="https://github.com/Murphy-Ray/wuli-3D" target="_blank" rel="noopener">漫游模式参考 wuli-3D</a> · 地图参考 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）、Esri World Imagery。天空由 Greg Zaal 与 Jarod Guest 提供，<a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven</a>（CC0）。</p><p>“Man with Backpack” by <a href="https://vinish.dev/free-3d-models/casual-people" target="_blank" rel="noopener">vinish.dev</a>，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>。运行时按场景缩放。渲染使用 Three.js r170（MIT）。</p></details></section>
@@ -61776,6 +61780,51 @@ function stageSize(){
  camera.fov=innerWidth<innerHeight?79:67;camera.updateProjectionMatrix()
 }
 
+// World-space ballistic jump. The sole follows the actual stair treads on contact.
+function createJump(){
+ const gravity=13.7,launch=4.65,prep=.075,settle=.195;
+ const smooth=t=>t*t*(3-2*t);
+ let phase=0,time=0,speed=0,y=0;
+ function reset(){phase=time=speed=y=0}
+ function launchJump(){
+  if(phase)return false;
+  time=0;phase=1;return true
+ }
+ function advance(dt,ground){
+  if(phase===1){
+   time+=dt;
+   if(time<prep)return;
+   dt=time-prep;phase=2;time=0;speed=launch;y=ground
+  }
+  if(phase===2){
+   time+=dt;
+   y+=dt*(speed-gravity*dt/2);speed-=gravity*dt;
+   if((y<=ground&&speed<=0)||y<ground-.025){
+    y=ground;phase=3;time=0;speed=0
+   }
+  }else if(phase===3){
+   time+=dt;
+   if(time>=settle)reset()
+  }
+ }
+ return {start:launchJump,advance,reset,get active(){return phase!==0},get air(){return phase===2},
+  get y(){return y},
+  get weight(){return phase===1?smooth(time/prep):phase===2?1:phase===3?1-smooth(time/settle):0},
+  get bend(){
+   if(phase===1)return .75*smooth(time/prep);
+   if(phase===2)return .75*(1-smooth(Math.min(time/.105,1)));
+   if(phase===3)return smooth(Math.min(time/.067,1))*(1-smooth(Math.max(0,(time-.067)/(settle-.067))));
+   return 0
+  },
+  get tuck(){
+   if(phase!==2)return 0;
+   const t=Math.min(1,time*gravity/(2*launch));
+   return Math.sin(Math.PI*t)**2
+  }
+ }
+}
+const jump=createJump();
+
 // Poses for the 17-bone vinish.dev backpack rig, metres, character faces +Z.
 // The guide armature is separate, so IK targets never enter the GPU skin palette.
 // Keep the walk/idle mixer as the base, then layer the new local rotations onto it.
@@ -61824,7 +61873,15 @@ function createPostures(root){
  let stance=0,crouch=0,sitting=0,down=0,phase=0,gait=0,time=0,layered=false;
  const names=['站立','蹲下','坐下','趴下'];
  const buttons=[...document.querySelectorAll('[data-pose]')];
+ const leapButton=document.getElementById('leap');
+ leapButton.onclick=()=>{leap();leapButton.blur()};
+ function leap(){
+  if(!playing||mode!==0||jump.active)return;
+  if(stance){select(0);return}
+  if(!crouch)jump.start()
+ }
  function hud(){
+  leapButton.lastElementChild.textContent=stance?'起身':'跳跃';
   for(const b of buttons){
    const active=Number(b.dataset.pose)===stance;
    b.classList.toggle('chosen',active);b.setAttribute('aria-pressed',String(active))
@@ -61835,7 +61892,7 @@ function createPostures(root){
   for(let i=0;i<skin.length;i++)skin[i].quaternion.copy(base[i]);
   hips.position.copy(initial);layered=false
  }
- function reset(){clear();stance=crouch=sitting=down=gait=phase=0;hud()}
+ function reset(){clear();jump.reset();player.y=terrain(player.x,player.z);stance=crouch=sitting=down=gait=phase=0;hud()}
  function room(x,z,kind=stance){
   if(kind<2&&down===0&&sitting===0)return true;
   const radius=kind===3||down>0?1.05:.82;
@@ -61844,7 +61901,7 @@ function createPostures(root){
   return true
  }
  function select(n){
-  if(!playing||mode!==0)return;
+  if(!playing||mode!==0||jump.active)return;
   if(n===stance)n=0;
   if(n>1&&!room(player.x,player.z,n)){notify('请移到平坦、开阔的地方再'+names[n]);return}
   if(n&&!third){third=true;pitch=clamp(pitch,-.33,.24)}
@@ -61869,7 +61926,11 @@ function createPostures(root){
  const mix=(a,b,x)=>a+(b-a)*x;
  let eye=1.67,centre=1.54;
  function pose(dt,speed,dist){
-  if(!crouch){eye=1.67;centre=1.54;gait=0;return}
+  if(!crouch){
+   eye=1.67;centre=1.54;gait=0;
+   if(jump.active)jumpPose(speed);
+   return
+  }
   const c=smooth(crouch),s=smooth(sitting),k=smooth(Math.min(1,down*2)),d=smooth(Math.max(0,down*2-1));
   const param=(idle,squat,sit,kneel,prone)=>mix(mix(mix(mix(idle,squat,c),sit,s),kneel,k),prone,d);
   gait+=(clamp(speed/(down?.41:.7),0,1)-gait)*(1-Math.exp(-17*dt));
@@ -61920,14 +61981,44 @@ function createPostures(root){
     }
    }
   }
-  const blend=smooth(Math.min(crouch/.52,1));
-  initial.copy(hips.position);
-  for(let i=0;i<skin.length;i++){base[i].copy(skin[i].quaternion);skin[i].quaternion.slerp(bones[i].quaternion,blend)}
-  hips.position.lerp(ghost.position,blend);layered=true;
+  applyLayer(smooth(Math.min(crouch/.52,1)));
   eye=param(1.67,1.205,.84,.885,.418);
   centre=param(1.54,1.065,.626,.66,.32)
  }
- return {reset,select,step,pose,room,get eye(){return crouch?eye:1.67},get centre(){return crouch?centre:1.54},
+ // Flex both legs for takeoff and impact. In flight the opposite arm leads
+ // the lifted knee, with a stronger split during running jumps.
+ function jumpPose(speed){
+  const t=jump.tuck,b=jump.bend,w=jump.weight;
+  const split=t*(.38+.62*clamp(speed/4.1,0,1));
+  const flex=.48*b,lean=.22*b+.14*t;
+  ghost.position.set(0,.9554-.845*(1-Math.cos(flex))-.038*t,-.046*b);
+  ghost.rotation.set(0,0,0);
+  bones[index.Spine].rotation.set(lean*.62,0,0);
+  bones[index.Chest].rotation.set(lean*.38,.135*split,0);
+  bones[index.Neck].rotation.set(-lean*.55,0,0);
+  bones[index.Head].rotation.set(-lean*.45,0,0);
+  for(const {side,leg,up,lo,tip} of limbs){
+   if(leg){
+    const thigh=-flex-.76*t-.53*side*split;
+    const knee=2*flex+1.18*t-.12*side*split;
+    up.rotation.set(thigh,0,side*.055*(t+b));
+    lo.rotation.set(knee,0,0);
+    tip.rotation.set(.32*t-thigh-knee,0,0)
+   }else{
+    up.rotation.set(.48*b-.36*t+.86*side*split,0,-side*(.61-.21*t));
+    axis.set(.768,side*.641,0).normalize();
+    lo.quaternion.setFromAxisAngle(axis,-.19-.24*b-.78*t+.38*side*split);
+    tip.quaternion.identity()
+   }
+  }
+  applyLayer(w)
+ }
+ function applyLayer(blend){
+  initial.copy(hips.position);
+  for(let i=0;i<skin.length;i++){base[i].copy(skin[i].quaternion);skin[i].quaternion.slerp(bones[i].quaternion,blend)}
+  hips.position.lerp(ghost.position,blend);layered=true
+ }
+ return {reset,select,leap,step,pose,room,get eye(){return crouch?eye:1.67-.082*jump.bend},get centre(){return crouch?centre:1.54-.056*jump.bend},
  get height(){return smooth(crouch)},get crawl(){return smooth(down)},get hold(){return sitting>0||stance===2||down>0&&down<1||stance===3&&down<1},get target(){return stance}}
 }
 
@@ -62069,9 +62160,10 @@ function updateWalk(dt){
   let x=player.x+delta*velocity.x,z=player.z+delta*velocity.z;
   if(!blocked(x,player.z)&&poses.room(x,player.z))player.x=x;
   if(!blocked(player.x,z)&&poses.room(player.x,z))player.z=z;
+  if(jump.active)jump.advance(delta,terrain(player.x,player.z,true));
  }
  const x=player.x,z=player.z,dist=Math.hypot(x-x0,z-z0),v=dist/Math.max(dt,.0001);
- player.y=terrain(x,z);foot+=dist*(run?4.22:7.48);stride+=(Math.min(v/2.25,1)-stride)*k;
+ player.y=jump.air?jump.y:terrain(x,z);foot+=dist*(run?4.22:7.48);stride+=((jump.active?0:Math.min(v/2.25,1))-stride)*k;
  if(v>.14){
   let a=Math.atan2(x-x0,z-z0)-visitor.rotation.y;
   visitor.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*14));
@@ -62083,9 +62175,11 @@ function updateWalk(dt){
 function updateView(dt){
  let {x,y,z}=player;
  visitor.visible=third;shadow.visible=third;
- shadow.scale.set(1+.08*poses.height,1+.48*poses.height+1.52*poses.crawl,1);
+ const ground=terrain(x,z,true),lift=jump.air?Math.max(0,jump.y-ground):0;
+ shadow.material.opacity=1/(1+1.65*lift);
+ shadow.scale.set(1+.08*poses.height+.29*lift,1+.48*poses.height+1.52*poses.crawl+.29*lift,1);
  shadow.rotation.order='YXZ';shadow.rotation.y=visitor.rotation.y;
- visitor.position.set(x,terrain(x,z,true)+.018,z);shadow.position.set(x,visitor.position.y+.021,z);
+ visitor.position.set(x,ground+lift+.018,z);shadow.position.set(x,ground+.039,z);
  const s=Math.sin(yaw),c=Math.cos(yaw);
  if(!third){
   camera.position.set(x,y+poses.eye+(.024-.013*poses.height)*stride*Math.sin(foot),z);
@@ -62220,7 +62314,7 @@ function start(){
  playing=true;begun=true;frameTime=0;fadeTime=clock+10;
  $('overlay').hidden=true;overlayMode='';$('cover').hidden=true;$('hud').hidden=false;
  release();if(mode)aerial(0);updateHud();capture();
- if(mode===0)notify(isTouch?'左侧摇杆移动，滑动屏幕转向':'鼠标环顾 · C 蹲下 · X 坐下 · Z 趴下');
+ if(mode===0)notify(isTouch?'左侧摇杆移动，滑动屏幕转向':'空格 跳跃 · C 蹲下 · X 坐下 · Z 趴下');
  else notify(modeTitles[mode]);
  if(document.activeElement!==stage)document.activeElement?.blur()
 }
@@ -62272,8 +62366,9 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyH'){quality=(quality+1)%3;tune(quality===1);notify('画质 · '+qualityNames[quality])}
  if(e.code==='KeyV')changeView();
  if(mode===0){
-  const key={KeyC:1,KeyX:2,KeyZ:3,Space:0}[e.code];
-  if(key!==undefined)poses.select(key)
+  const key={KeyC:1,KeyX:2,KeyZ:3}[e.code];
+  if(e.code==='Space')poses.leap();
+  else if(key!==undefined)poses.select(key)
  }
  if(e.code==='KeyM')panelOpen('map');
  if(e.code==='KeyR'){jumpTo(selected);setMode(mode);notify('已回到'+places[selected][0])}
