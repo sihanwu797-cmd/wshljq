@@ -62390,13 +62390,39 @@ const prop=(()=>{
   previous=phase;anim.setTime(Math.min(end,phase));
   if(phase>=end){rounds=30;cancelLoad();next=clock+.035}
  }
+ const fireRateScale=1.5;
+ const shotInterval=.132/fireRateScale;
+ const holdDelay=.210/fireRateScale;
  function shot(){
-  if(!valid()||!model||clock<next||reloadAt>=0||!rounds)return;
-  clip.reset().play();anim.update(.03);clockShot=clock;next=clock+.132;shots++;rounds--;sceneryFX.emit();
+  if(!valid()||!model||reloadAt>=0||!rounds)return;
+  clip.reset().play();anim.update(.03);clockShot=clock;
+  next=clock+shotInterval;
+  shots++;rounds--;sceneryFX.emit();
   impact=Math.random()*2-1;kickSpeed+=.97-.4*zoom;driftSpeed+=impact*(.43-.18*zoom);
   if(bank)sample(1.106,.534,.45,.979+.042*Math.random());else sound();
   if(!rounds)firing=false;
   display()
+ }
+ function startFire(){
+  audioReady();
+  firing=true;
+  repeatAt=clock+holdDelay;
+  if(!model){pending=true;load();return}
+  if(clock>=next)shot()
+ }
+ function updateFire(){
+  if(pending){
+   pending=false;
+   repeatAt=clock+holdDelay;
+   shot();
+   return
+  }
+  // Allow for floating-point rounding when a frame lands exactly on a beat.
+  if(!firing||clock+1e-8<repeatAt)return;
+  shot();
+  // Keep the scheduled beat across frames. Skip missed beats after a stall.
+  repeatAt+=shotInterval;
+  if(repeatAt<=clock)repeatAt=clock+shotInterval
  }
  function stop(){
   firing=pending=aiming=false;setZoom(0);cancelLoad();kickSpeed=lift=driftSpeed=drift=0;
@@ -62407,14 +62433,13 @@ const prop=(()=>{
   if(e.pointerType!=='mouse'||!valid()||e.ctrlKey||e.metaKey||reloadAt>=0)return;
   if(e.button===2){aiming=true;return}
   if(e.button!==0)return;
-  audioReady();firing=true;repeatAt=performance.now()+210;
-  if(model)shot();else{pending=true;load()}
+  startFire()
  });
  // During a chord the browser delivers mousedown/up without a second pointerdown/up.
  window.addEventListener('mousedown',e=>{
   if(!valid()||reloadAt>=0||e.target!==stage||e.ctrlKey||e.metaKey)return;
   if(e.button===2)aiming=true;
-  if(e.button===0&&!firing){audioReady();firing=true;repeatAt=performance.now()+210;shot()}
+  if(e.button===0&&!firing)startFire()
  },true);
  function buttonUp(e){if(e.button===0)firing=pending=false;if(e.button===2)aiming=false}
  for(const ev of ['mouseup','pointerup'])window.addEventListener(ev,buttonUp,true);
@@ -62448,12 +62473,12 @@ const prop=(()=>{
   badge.hidden=!(active&&mode===0);badge.style.opacity=valid()?'1':'.3';
   if(!active||mode!==0||!model||!valid()){if(carrier.visible||aiming||firing||reloadAt>=0||zoom)stop();return}
   if(reloadAt>=0)animateReload();
-  if(pending||(firing&&performance.now()>=repeatAt)){shot();pending=false}
+  updateFire();
   const target=aiming&&reloadAt<0?1:0;
   const z=zoom+(target-zoom)*(1-Math.exp(-dt*(target?16:20)));
   setZoom(Math.abs(target-z)<.001?target:z);
   const age=clock-clockShot;
-  if(reloadAt<0&&age<.29)anim.setTime(Math.min(.134,age+.032));
+  if(reloadAt<0&&age<.29)anim.setTime(Math.min(.134,age*fireRateScale+.032));
   else if(clip.isRunning())clip.stop();
   const kick=Math.exp(-age*22),blink=Math.max(0,1-age*19);
   for(let leftTime=Math.min(dt,.13);leftTime>0;leftTime-=1/150){
