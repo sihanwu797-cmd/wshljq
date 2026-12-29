@@ -120,7 +120,7 @@ kbd{font:600 12px/1.3 Arial;display:inline-block;padding:2px 5px;margin-right:4p
 <p>点一次“开始漫游”，直接移动鼠标即可环顾。按 <b>Esc</b> 暂停并释放鼠标。若浏览器不允许锁定鼠标，光标靠近画面边缘可持续转向。<b>WASD</b> 移动，<b>Shift</b> 加速，<b>V</b> 切换背包人物。沙盘用 <b>Q / E</b> 旋转，<b>WASD</b> 平移。环绕时移动鼠标改变角度。两种俯视模式均支持滚轮缩放。</p>
 <p>站立、步行或跑步时按<b>空格</b>跳跃，空中可用 WASD 调整方向，按 <b>V</b> 可切换视角。助跑时按空格可越过图书馆石墩和长椅。靠近长椅按 <b>X</b> 自动入座，移动即可离座。在空地按 <b>C</b> 蹲下、<b>X</b> 坐在地上、<b>Z</b> 趴下，自动切到第三人称。再按一次或按<b>空格</b>起身。蹲下可慢走，趴下可匍匐，坐下后移动会先起身。手机点右侧动作按钮。坐下和趴下需要足够的平地。</p>
 <p><b>M</b> 地图传送，<b>L</b> 切换晴昼、日落与蓝夜，<b>F</b> 全屏，<b>Shift+R</b> 回到起点，<b>Esc</b> 暂停。<b>H</b> 切换画质，<b>P</b> 显示帧率。触屏可用左下摇杆，滑动右侧转向，轻触左下模式键切换浏览方式。</p>
-<p>按米制地图与公开影像重建校园室外环境。部分建筑形状、层数和绿化为估算，未开放室内。起始画面取自 Blender 渲染。电脑端会逐步加载 BlenderKit 的红橡木、石砖、草坪、抹灰墙面与沥青。步行时按 G 拿出或收起 AK-47，鼠标左键单发，按住连发。按住右键瞄准，松开恢复。<b>R</b> 换弹，<b>K</b> 开关镜头抖动。按 P 查看材质进度，按 H 切换画质。手机默认使用精简贴图。</p>
+<p>按米制地图与公开影像重建校园室外环境。部分建筑形状、层数和绿化为估算，未开放室内。起始画面取自 Blender 渲染。电脑端会逐步加载 BlenderKit 的红橡木、石砖、草坪、抹灰墙面与沥青。步行时按 G 拿出或收起 AK-47，鼠标左键单发，按住连发。按住右键瞄准，松开恢复。<b>R</b> 换弹，<b>K</b> 开关镜头抖动。墙面和硬质路面会留下短暂弹孔，草地只扬尘。按 P 查看材质进度，按 H 切换画质。手机默认使用精简贴图。</p>
 <details><summary>资料与授权</summary><p>开火与机械音效取自 <a href="https://freesound.org/people/ninebilly/sounds/520934/" target="_blank" rel="noopener">ninebilly · Freesound 520934</a>（CC0），分段剪辑并调整音量和音高。</p><p>关节控制采用 <a href="https://github.com/mrdoob/three.js/blob/r170/examples/jsm/animation/CCDIKSolver.js" target="_blank" rel="noopener">Three.js CCDIKSolver</a>（r170，MIT）。蹲、坐、趴及移动姿势针对背包人物实时生成。</p><p><a href="https://www.hbut.edu.cn/xyfw/xydt.htm" target="_blank" rel="noopener">湖北工业大学校园地图</a> · <a href="https://dag.hbut.edu.cn/info/1061/1675.htm" target="_blank" rel="noopener">校门沿革</a> · <a href="https://news.hbut.edu.cn/info/1036/19097.htm" target="_blank" rel="noopener">巡司河景观带</a> · <a href="https://jjc.hbut.edu.cn/info/1081/4181.htm" target="_blank" rel="noopener">图书馆广场绿化</a> · <a href="https://github.com/Murphy-Ray/wuli-3D" target="_blank" rel="noopener">漫游模式参考 wuli-3D</a> · 地图参考 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）、Esri World Imagery。天空由 Greg Zaal 与 Jarod Guest 提供，<a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven</a>（CC0）。</p><p>“Man with Backpack” by <a href="https://vinish.dev/free-3d-models/casual-people" target="_blank" rel="noopener">vinish.dev</a>，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>。运行时按场景缩放。渲染使用 Three.js r170（MIT）。</p></details></section>
 <section id="mapPanel" hidden><h2>校园地图</h2><p class="legend">选择地标前往　·　校区北向 →</p><canvas id="mapfull" width="1300" height="950"></canvas><div id="destinations"></div></section>
 </div></div>
@@ -61983,6 +61983,225 @@ function filterSpring(x,z){
  }
 }
 
+// Cosmetic marks on static campus surfaces only. No projectiles or character tests.
+const sceneryFX=(()=>{
+ const V=THREE.Vector3,rand=Math.random,ray=new THREE.Ray(),worldRay=new THREE.Ray();
+ const a=new V(),b=new V(),c=new V(),hit=new V(),normal=new V();
+ const blocks=[],marks=[],particles=[],maxMarks=64,maxParticles=192;
+ let scars,clouds,changed=false;
+ // Index nearby triangle runs separately, since each district combines many buildings.
+ function prepare(){
+  if(scars)return;
+  for(const [obj,material] of surfaces){
+   const name=material.name;
+   if(/^(shadow|glint|glow|garden_spray|bush|flag|sun|city[01]|building_names)$/.test(name))continue;
+   const {index,attributes:{position:pos}}=obj.geometry;
+   if(!pos)continue;
+   obj.updateWorldMatrix(true,false);
+   const inv=obj.matrixWorld.clone().invert(),ranges=[],count=index?index.count:pos.count;
+   for(let i=0;i<count;i+=192){
+    const box=new THREE.Box3(),end=Math.min(count,i+192);
+    for(let j=i;j<end;j++)box.expandByPoint(a.fromBufferAttribute(pos,index?index.getX(j):j));
+    ranges.push({box,start:i,end})
+   }
+   if(!obj.geometry.boundingBox)obj.geometry.computeBoundingBox();
+   blocks.push({obj,name,inv,ranges,index,pos})
+  }
+  scars=batch('表面碎痕',maxMarks*96,texture(256,256,crater),true);
+  clouds=batch('浮尘与碎屑',maxParticles*6,texture(256,128,smoke),false);
+ }
+ function triangle(block,i){
+  const {index,pos}=block;
+  a.fromBufferAttribute(pos,index?index.getX(i):i);
+  b.fromBufferAttribute(pos,index?index.getX(i+1):i+1);
+  c.fromBufferAttribute(pos,index?index.getX(i+2):i+2)
+ }
+ function nearest(){
+  let best=Infinity,record;
+  for(const block of blocks){
+   const {obj,inv,ranges}=block;
+   if(!obj.visible)continue;
+   ray.copy(worldRay).applyMatrix4(inv);
+   if(!ray.intersectsBox(obj.geometry.boundingBox))continue;
+   for(const r of ranges){
+    if(!ray.intersectsBox(r.box))continue;
+    for(let i=r.start;i<r.end;i+=3){
+     triangle(block,i);
+     if(!ray.intersectTriangle(a,b,c,false,hit))continue;
+     hit.applyMatrix4(obj.matrixWorld);
+     const d=hit.distanceToSquared(worldRay.origin);
+     if(d>=best||d<.015)continue;
+     best=d;
+     THREE.Triangle.getNormal(a,b,c,normal).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(obj.matrixWorld));
+     if(normal.dot(worldRay.direction)>0)normal.negate();
+     record={block,p:hit.clone(),n:normal.clone(),distance:Math.sqrt(d)}
+    }
+   }
+  }
+  return record
+ }
+ function texture(w,h,paint){
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+  paint(canvas.getContext('2d'));
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+  return tex
+ }
+ function crater(g){
+  g.translate(128,128);
+  const disk=(r,stops)=>{
+   const grad=g.createRadialGradient(0,0,0,0,0,r);
+   for(const [p,col] of stops)grad.addColorStop(p,col);
+   g.fillStyle=grad;g.fillRect(-r,-r,r*2,r*2)
+  };
+  disk(126,[[0,'#211812f5'],[.38,'#31251dce'],[.63,'#6054424a'],[1,'#50463800']]);
+  const edge=Array.from({length:44},()=>.72+.41*rand());
+  function ring(r,y,fill){
+   g.beginPath();edge.forEach((q,i)=>{
+    const t=i*Math.PI*2/edge.length;g.lineTo(r*q*Math.cos(t),y+r*q*Math.sin(t))
+   });g.closePath();g.fillStyle=fill;g.fill()
+  }
+  for(let i=0;i<10;i++){
+   g.save();g.rotate(rand()*6.283);g.beginPath();g.moveTo(22,0);
+   for(let j=0;j<6;j++)g.lineTo(34+j*12,rand()*14-7);
+   g.strokeStyle='#2e231aae';g.lineWidth=1+rand()*2;g.stroke();g.restore()
+  }
+  ring(63,0,'#574940');ring(57,3,'#cec0aa');ring(47,0,'#857460');
+  for(let i=0;i<380;i++){
+   const t=rand()*6.283,r=32+rand()**2*77,w=(1-r/125)*(2+rand()*9);
+   const x=r*Math.cos(t),y=r*Math.sin(t);
+   g.fillStyle=rand()<.46?'#271f19ac':'#ffefd6bd';g.beginPath();g.moveTo(x,y);g.lineTo(x-w,y+w*.4);g.lineTo(x+w*.31,y+w);g.fill()
+  }
+  ring(39,-3,'#403329');ring(34,-4,'#100e0d');disk(32,[[0,'#030303'],[.78,'#100d0bee'],[1,'#231e1400']])
+ }
+ function smoke(g){
+  for(let i=0;i<190;i++){
+   const theta=rand()*6.283,r=rand()**.58*42,x=64+Math.sin(theta)*r,y=64+Math.cos(theta)*r,s=4+rand()*17;
+   const grad=g.createRadialGradient(x,y,0,x,y,s);
+   grad.addColorStop(0,'rgba(255,255,255,'+(.1+.38*(1-r/42))+')');grad.addColorStop(1,'#ffffff00');
+   g.fillStyle=grad;g.fillRect(x-s,y-s,2*s,2*s)
+  }
+  g.fillStyle='#fff';g.beginPath();g.moveTo(153,60);g.lineTo(205,22);g.lineTo(239,80);g.lineTo(199,99);g.fill()
+ }
+ function batch(name,size,tex,decal){
+  const geo=new THREE.BufferGeometry();
+  function attr(key,n){
+   const att=new THREE.BufferAttribute(new Float32Array(size*n),n).setUsage(THREE.DynamicDrawUsage);
+   geo.setAttribute(key,att);return att
+  }
+  const xyz=attr('position',3),uv=attr('uv',2),rgb=attr('color',4);
+  const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,vertexColors:true,side:THREE.DoubleSide,
+   depthWrite:false,polygonOffset:decal,polygonOffsetFactor:-2,polygonOffsetUnits:-4,toneMapped:false});
+  mat.forceSinglePass=true;
+  const mesh=new THREE.Mesh(geo,mat);mesh.visible=false;mesh.name=name;mesh.renderOrder=decal?4:5;
+  mesh.frustumCulled=false;scene.add(mesh);
+  let count=0;
+  return {add(p,u,v,color,alpha){
+   xyz.setXYZ(count,p.x,p.y,p.z);uv.setXY(count,u,v);rgb.setXYZW(count++,color.r,color.g,color.b,alpha)
+  },send(){
+   mesh.visible=count>0;geo.setDrawRange(0,count);
+   for(const att of [xyz,uv,rgb]){att.clearUpdateRanges();if(count)att.addUpdateRange(0,count*att.itemSize);att.needsUpdate=true}
+   count=0
+  }}
+ }
+ // Project and clip the patch against the actual coplanar faces at edges and seams.
+ function cut(poly,axis,sign){
+  if(!poly.length)return poly;
+  let prev=poly.at(-1),s=.5-sign*prev[axis];const out=[];
+  for(const curr of poly){
+   const t=.5-sign*curr[axis];
+   if((s<0)!==(t<0))out.push(prev.clone().lerp(curr,s/(s-t)));
+   if(t>=0)out.push(curr);
+   prev=curr;s=t
+  }
+  return out
+ }
+ function mark({block,p,n},u,v,size,color){
+  const patch=[],{inv,ranges,obj}=block;
+  const sphere=new THREE.Sphere(p.clone(),size*.72).applyMatrix4(inv);
+  const point=q=>{const d=q.clone().applyMatrix4(obj.matrixWorld).sub(p);return new V(d.dot(u)/size,d.dot(v)/size,d.dot(n))};
+  for(const r of ranges){
+   if(!r.box.intersectsSphere(sphere))continue;
+   for(let i=r.start;i<r.end&&patch.length<96;i+=3){
+    triangle(block,i);
+    const tri=[point(a),point(b),point(c)];
+    if(tri.some(q=>Math.abs(q.z)>.002))continue;
+    let poly=tri;
+    for(const key of ['x','y'])for(const side of [-1,1])poly=cut(poly,key,side);
+    for(let j=2;j<poly.length&&patch.length<96;j++){
+     for(const q of [poly[0],poly[j-1],poly[j]]){
+      const loc=p.clone().addScaledVector(u,q.x*size).addScaledVector(v,q.y*size).addScaledVector(n,.0015);
+      patch.push({loc,x:q.x+.5,y:q.y+.5})
+     }
+    }
+   }
+  }
+  if(!patch.length)return;
+  if(marks.length===maxMarks)marks.shift();
+  marks.push({patch,color,born:clock});changed=true
+ }
+ function emit(){
+  if(!scars)return;
+  worldRay.origin.copy(camera.position);
+  worldRay.direction.set(0,0,-1).applyQuaternion(camera.quaternion).normalize();
+  const h=nearest();if(!h)return;
+  const {p,n,block:{name}}=h;
+  if(name==='water')return;
+  const soil=/^(grass|soil|sport_turf|bark)/.test(name),brick=/brick|clay|terra|red|ochre/.test(name);
+  const street=/asphalt|track|paint/.test(name);
+  const u=new V(Math.abs(n.y)>.92?1:0,Math.abs(n.y)>.92?0:1,0).cross(n).normalize().applyAxisAngle(n,rand()*Math.PI*2);
+  const v=new V().crossVectors(n,u);
+  const scale=1+Math.min(1.4,h.distance*.019);
+  if(!soil)mark(h,u,v,(.124+.027*rand())*scale,new THREE.Color(brick?0xffbf95:street?0xc7cbd3:0xffffff));
+  const base=soil?0xc69c6e:brick?0xe4a17b:street?0xbab6ad:0xe3d9c4;
+  for(let i=0;i<16;i++){
+   const chip=i>=6,t=rand()*6.283,s=(chip?.7+rand()*2.4:.08+rand()*.6)*scale;
+   const dir=u.clone().multiplyScalar(Math.cos(t)*s).addScaledVector(v,Math.sin(t)*s);
+   dir.addScaledVector(n,chip?.6+rand()*2.5:.19+rand()*.8);
+   const color=new THREE.Color(base).multiplyScalar(chip?.09+rand()*.71:.62+rand()*.61);
+   const life=chip?.17+rand()*.32:soil?.69+rand()*.5:.42+rand()*.44;
+   if(particles.length>=maxParticles)particles.shift();
+   particles.push({p,n,dir,color,chip,life,born:clock,angle:t,spin:chip?rand()*22-11:rand()*2-1,
+     radius:(chip?.012+rand()*.022:.22+rand()*.21)*scale,alpha:chip?1:i<2?.77:.44})
+  }
+ }
+ const pos=new V(),side=new V(),up=new V(),corner=new V();
+ const quad=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
+ function tick(){
+  if(!scars)return;
+  const light=[1,.76,.35][skyMode];
+  while(marks.length&&clock-marks[0].born>=50){marks.shift();changed=true}
+  if(changed||marks.length&&clock-marks[0].born>=45){
+   for(const m of marks){
+    const alpha=Math.min(1,(50-clock+m.born)/5);
+    for(const q of m.patch)scars.add(q.loc,q.x,q.y,m.color,alpha)
+   }
+   scars.send();changed=false
+  }
+  if(!particles.length)return;
+  for(let i=particles.length-1;i>=0;i--){
+   const f=particles[i],age=clock-f.born,l=age/f.life;
+   if(l>=1){particles.splice(i,1);continue}
+   const {chip,dir,p,n}=f;
+   const travel=chip?age*(1-.5*age):(1-Math.exp(-5*age))*.2;
+   pos.copy(p).addScaledVector(n,.018).addScaledVector(dir,travel);
+   pos.y+=chip?-4.9*age*age:.22*age+.15*age*age;
+   if(chip&&corner.subVectors(pos,p).dot(n)<0){particles.splice(i,1);continue}
+   const r=f.radius*(chip?1:.27+1.36*Math.sqrt(l)),angle=f.angle+f.spin*age;
+   const x=Math.cos(angle)*r,y=Math.sin(angle)*r;
+   side.set(x,y,0).applyQuaternion(camera.quaternion);
+   up.set(-y,x,0).multiplyScalar(chip?.59:.88).applyQuaternion(camera.quaternion);
+   const alpha=f.alpha*(chip?Math.min(1,4*(1-l)):(1-l)**1.65);
+   const color=f.color.clone().multiplyScalar(light);
+   for(const [sx,sy] of quad){
+    corner.copy(pos).addScaledVector(side,sx).addScaledVector(up,sy);
+    clouds.add(corner,(chip?.75:.25)+.245*sx,.5+.49*sy,color,alpha)
+   }
+  }
+  clouds.send()
+ }
+ return {prepare,emit,tick}
+})();
+
 // Felipe, ak47-3d — MIT. Use the embedded tiro clip and camera-space hands.
 const prop=(()=>{
  const V=THREE.Vector3,Q=THREE.Quaternion;
@@ -62088,7 +62307,7 @@ const prop=(()=>{
    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
    flare=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,toneMapped:false}));
    flare.position.set(.431,.014,0);flare.scale.set(.21,.21,1);flare.visible=false;carrier.add(flare);
-   makeHands();rig();body=visitor;layer.add(carrier);carrier.add(gltf.scene,flash);
+   sceneryFX.prepare();makeHands();rig();body=visitor;layer.add(carrier);carrier.add(gltf.scene,flash);
    model=gltf.scene
   })().catch(e=>{active=false;loading=null;notify('模型未载入 · 按 G 重试');console.warn(e)});
   return loading
@@ -62173,7 +62392,7 @@ const prop=(()=>{
  }
  function shot(){
   if(!valid()||!model||clock<next||reloadAt>=0||!rounds)return;
-  clip.reset().play();anim.update(.03);clockShot=clock;next=clock+.132;shots++;rounds--;
+  clip.reset().play();anim.update(.03);clockShot=clock;next=clock+.132;shots++;rounds--;sceneryFX.emit();
   impact=Math.random()*2-1;kickSpeed+=.97-.4*zoom;driftSpeed+=impact*(.43-.18*zoom);
   if(bank)sample(1.106,.534,.45,.979+.042*Math.random());else sound();
   if(!rounds)firing=false;
@@ -62908,7 +63127,7 @@ function paint(now){
  const dt=Math.min(elapsed,.24);
  frameTime=now;
  if(!playing)return;
- prop.restore();clock+=dt;edgeMotion(dt);canopyTime.value=clock;animateRiver();if(mode===0){updateWalk(dt);updateView(dt)}else aerial(dt);filterTrees();reflectBanks();prop.tick(dt);engine.render(scene,camera);prop.draw();
+ prop.restore();clock+=dt;edgeMotion(dt);canopyTime.value=clock;animateRiver();if(mode===0){updateWalk(dt);updateView(dt)}else aerial(dt);filterTrees();reflectBanks();prop.tick(dt);sceneryFX.tick();engine.render(scene,camera);prop.draw();
  if(clock>hudTimer){
   hudTimer=clock+.125;updateHud();
   if(clock>msgTime)$('notice').hidden=true;
