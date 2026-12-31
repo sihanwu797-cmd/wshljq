@@ -63221,7 +63221,7 @@ async function prepare(){
  for(const c of human.animations)acts[c.name]=mixer.clipAction(c);
  actionTo('Idle');mixer.update(.25);poses=createPostures(visitor);scene.add(visitor);shadow=blob();await prop.prepare();
  progress(85,'准备光影');
- jumpTo(selected);visitor.visible=true;lighting(0);if(compact)tune(true);trackShadow();
+ jumpTo(selected);visitor.visible=true;lighting(Math.max(0,['day','sunset','night'].indexOf(new URLSearchParams(location.search).get('light'))));if(compact)tune(true);trackShadow();
  updateView(0);filterTrees();
  if(!compact){progress(91,'生成玻璃反射');campusReflection();lighting(skyMode)}
  await engine.compileAsync(scene,camera);
@@ -63533,7 +63533,142 @@ const residence=(()=>{
  const hall=button(nav,'走廊 <small> Q </small>',()=>place(false));
  const levels=document.createElement('div');levels.className='levels';nav.append(levels);
  const tabs=floors.map((_,i)=>button(levels,(i+1)+'F',()=>go(i+1)));
+ const timeMix={value:new THREE.Vector3(1,0,0)};
+ let applyLight=null;
+ const skyNames=['晴昼','日落','蓝夜'];
+ const cycleDay=()=>{lighting(skyMode+1);setTimeButton()};
+ const sunButton=button(nav,'晴昼',cycleDay);
+ sunButton.id='roomTime';sunButton.title='切换光照 L';sunButton.setAttribute('aria-keyshortcuts','L');
+ function setTimeButton(){
+  sunButton.hidden=!live;
+  sunButton.innerHTML=['☀','◒','☾'][skyMode]+' '+skyNames[skyMode]+' <small>L</small>';
+  sunButton.setAttribute('aria-label','切换光照，当前'+skyNames[skyMode])
+ }
+ function makeVista(){
+  // Illustrative views from three different depths, projected from the eye through each window.
+  let seed=314159;
+  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  const skyline=texture(2048,1024,g=>{
+   for(let j=0;j<31;j++){
+    const x=j*70-12,y=340+random()*175,w=49+random()*94;
+    g.fillStyle='#abbac2';g.fillRect(x,y,w,700);g.fillRect(x+7,y-9,w*.49,11);
+    g.fillStyle='#94a8b2';
+    for(let a=x+4;a<x+w-5;a+=10)for(let b=y+8;b<640;b+=14)g.fillRect(a,b,5,7)
+   }
+   g.fillStyle='#849886';g.fillRect(0,604,2048,420);
+   for(let j=0;j<8;j++){
+    const x=j*256-47+random()*54,y=387+Math.floor(random()*4)*21,w=205+random()*64;
+    g.fillStyle='#927669';g.fillRect(x+6,y-6,w-10,316);
+    g.fillStyle=j%2?'#d5b9a3':'#c4aaa0';g.fillRect(x,y,w,286);
+    g.fillStyle='#9e8b81';g.fillRect(x+w*.92,y,w*.08,286);
+    g.fillStyle='#f0ddc4';g.fillRect(x-3,y-2,w+6,4);g.fillRect(x+19,y-14,42,12);
+    for(let f=0;f<7;f++){
+     const top=y+f*30;
+     g.fillStyle='#ab8b7e';g.fillRect(x,top+26,w,3);
+     for(let a=x+9;a<x+w*.92-14;a+=23){
+      g.fillStyle='#655e5d';g.fillRect(a,top+6,16,18);
+      // Saturated red is an emissive-window mask for the fragment shader.
+      g.fillStyle=random()<.36?'#ff3605':random()<.5?'#506878':'#81959e';g.fillRect(a+1,top+7,14,16);
+      g.fillStyle='#b7b7b6';g.fillRect(a+7,top+7,1,16);g.fillRect(a,top+11,16,1);
+      g.fillStyle='#e1dacc';g.fillRect(a-1,top+23,18,2);
+      if(random()<.55)g.fillRect(a+16,top+18,6,4)
+     }
+    }
+   }
+   g.fillStyle='#bcb9a6';g.fillRect(0,674,2048,35);g.fillStyle='#717c7c';g.fillRect(0,709,2048,71);
+   g.fillStyle='#e0decf';for(let j=0;j<2048;j+=52)g.fillRect(j,742,28,3)
+  });
+  const foliage=texture(2048,1024,g=>{
+   for(let i=0;i<22;i++){
+    const x=100*i-20,y=549+random()*127;
+    g.fillStyle='#615344';g.fillRect(x-6,y,12,811-y);
+    for(let j=0;j<62;j++){
+     const a=random()*Math.PI*2,r=Math.sqrt(random());
+     const cx=x+Math.cos(a)*r*112,cy=y+Math.sin(a)*r*94;
+     const hue=88+random()*34,l=30+random()*14+(y-cy)*.125;
+     for(let k=0;k<54;k++){
+      const t=random()*Math.PI*2,b=Math.sqrt(random())*31,yy=cy+b*Math.sin(t);
+      g.fillStyle='hsl('+hue+',27%,'+(l+(cy-yy)*.31+random()*9)+'%)';
+      g.beginPath();g.ellipse(cx+b*Math.cos(t),yy,3+random()*7,3+random()*5,t,0,TAU);g.fill()
+     }
+    }
+   }
+  });
+  for(const t of [skyline,foliage]){t.wrapT=THREE.ClampToEdgeWrapping;t.anisotropy=2}
+  return new THREE.ShaderMaterial({
+   side:THREE.DoubleSide,uniforms:{uFar:{value:skyline},uNear:{value:foliage},uTime:timeMix},
+   vertexShader:`
+    varying vec3 pWorld;
+    varying vec3 nWorld;
+    void main(){
+     pWorld=(modelMatrix*vec4(position,1.)).xyz;
+     nWorld=normalize(mat3(modelMatrix)*normal);
+     gl_Position=projectionMatrix*viewMatrix*vec4(pWorld,1.);
+    }`,
+   fragmentShader:`
+    uniform vec3 uTime;
+    uniform sampler2D uFar,uNear;
+    varying vec3 pWorld,nWorld;
+    void main(){
+     vec3 d=normalize(pWorld-cameraPosition);
+     float w=step(.5,abs(nWorld.x));
+     vec2 side=mix(vec2(1.,0.),vec2(0.,-1.),w);
+     float proj=max(.12,abs(dot(d,nWorld)));
+     float dir=dot(d.xz,side)/proj;
+     float lateral=dot(cameraPosition.xz,side);
+     float v=d.y/proj;
+     vec2 farUV=vec2(.389+.007*lateral+.27*dir,.44+.009*cameraPosition.y+.56*v);
+     vec2 leafUV=vec2(.28+.015*lateral+.245*dir,.444+.018*cameraPosition.y+.49*v);
+     vec4 farLayer=texture2D(uFar,farUV),nearLayer=texture2D(uNear,leafUV);
+     float glow=smoothstep(.44,.89,farLayer.r-farLayer.g);
+     vec3 masonry=mix(farLayer.rgb,vec3(.22,.29,.32),glow);
+     float sun=exp(-18.*length(vec2(dir-.32,v-.18)));
+     float h=smoothstep(.0,.69,d.y+cameraPosition.y*.012);
+     vec3 day=mix(vec3(1.86,2.06,2.2),vec3(.32,.72,1.38),h);
+     vec3 dusk=mix(vec3(2.8,.87,.33),vec3(.27,.31,.64),h)+vec3(5.,2.4,.89)*sun;
+     vec3 night=mix(vec3(.057,.121,.24),vec3(.009,.021,.072),h);
+     vec3 sky=uTime.x*day+uTime.y*dusk+uTime.z*night;
+     vec3 block=uTime.x*(masonry*1.45+.18)+uTime.y*(masonry*vec3(1.25,.71,.48)+.061)+uTime.z*(masonry*vec3(.058,.104,.19)+.017);
+     block+=glow*vec3(1.65,.85,.26)*(uTime.y*.56+uTime.z);
+     vec3 col=mix(sky,block,farLayer.a);
+     vec3 leaves=nearLayer.rgb*(uTime.x*vec3(1.36,1.18,1.04)+uTime.y*vec3(1.23,.68,.42)+uTime.z*vec3(.054,.096,.159));
+     col=mix(col,leaves+.022,nearLayer.a*.983);
+     float fresnel=pow(1.-min(1.,proj),3.);
+     col=mix(col,vec3(.34,.39,.41),.04+fresnel*.31);
+     gl_FragColor=vec4(col,1.);
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+    }`
+  })
+ }
+ function lightRig(hemi,daylight,lamp,white){
+  const palettes=[
+   [0xfffaf0,0xeadac6,1.62,0xf5faff,1.07,0xfff6dd,3.1,0xfffbe8],
+   [0xffdec8,0xb38e80,1.03,0xffac68,1.37,0xffdfa9,3.08,0xffefd2],
+   [0x9dbaf7,0x9e857f,.86,0xa6baff,.47,0xffdfa9,3.26,0xffeec6]
+  ].map(a=>a.map((v,i)=>[2,4,6].includes(i)?v:new THREE.Color(v)));
+  let last=-1;
+  return dt=>{
+   const t=timeMix.value;
+   const rate=last===-1?1:1-Math.exp(-7*dt);
+   if(last!==skyMode){last=skyMode;setTimeButton()}
+   t.x+=((last===0?1:0)-t.x)*rate;t.y+=((last===1?1:0)-t.y)*rate;t.z=1-t.x-t.y;
+   const [day,dusk,night]=palettes;
+   const intensity=i=>day[i]*t.x+dusk[i]*t.y+night[i]*t.z;
+   function mixColor(color,i){
+    color.copy(day[i]).multiplyScalar(t.x);
+    color.r+=dusk[i].r*t.y+night[i].r*t.z;color.g+=dusk[i].g*t.y+night[i].g*t.z;color.b+=dusk[i].b*t.y+night[i].b*t.z
+   }
+   mixColor(hemi.color,0);mixColor(hemi.groundColor,1);hemi.intensity=intensity(2);
+   mixColor(daylight.color,3);daylight.intensity=intensity(4);
+   daylight.position.set(2-7*t.y,5-3.4*t.y,-4);
+   mixColor(lamp.color,5);lamp.intensity=intensity(6);mixColor(white.color,7);
+  }
+ }
+
+ style.textContent+='#suiteNav #roomTime{background:#163c44ee;color:#fff4d4;white-space:nowrap}#hud.inside #suiteNav{flex-wrap:wrap;max-width:94vw}#suiteNav #roomTime[hidden]{display:none!important}@media(max-width:600px){#suiteNav #roomTime{order:-1}#suiteNav .levels{order:3}}';
  function display(){
+  if(sunButton.hidden===live)setTimeButton();
   nav.hidden=!(live||canEnter());enter.hidden=live;exit.hidden=hall.hidden=!live;levels.style.display=live?'flex':'none';
   hud.classList.toggle('inside',live);
   if(live)label()
@@ -63627,6 +63762,7 @@ const residence=(()=>{
  function hotkey(e){
   if(e.code==='KeyB'&&(live||canEnter())){if(live)leave();else open(false);return true}
   if(!live)return false;
+  if(e.code==='KeyL'){cycleDay();return true}
   if(/^Digit[1-6]$/.test(e.code))go(+e.code[5]);else if(e.code==='KeyQ')place(false);
   else if(e.code==='KeyG')notify('室内为参观模式 · B 返回楼外');
   return true
@@ -63667,14 +63803,30 @@ const residence=(()=>{
   })
  }
  function bakedDiffuse(shader){
+  shader.uniforms.suiteTime=timeMix;
+  shader.vertexShader='varying vec3 inRoom;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n inRoom=position;');
+  shader.fragmentShader='varying vec3 inRoom; uniform vec3 suiteTime;\n'+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
    `vec3 baked = texture2D(aoMap,vAoMapUv).rgb;
     vec3 indirect = baked*1.76;
+    float windowLight=smoothstep(3.4,7.5,-inRoom.z);
+    float strip=abs(abs(inRoom.x)-1.345);
+    float desk=min(abs(inRoom.z+1.226),abs(inRoom.z+4.792));
+    float pool=exp(-5.*(strip*strip+desk*desk))*smoothstep(.06,.69,inRoom.y)*(1.-smoothstep(1.17,1.36,inRoom.y));
+    float warm=suiteTime.y*.32+suiteTime.z;
+    float lampFace=exp(-7.*(desk*desk+strip*strip)-13.*pow(abs(inRoom.y-1.02),2.));
+    indirect+=warm*lampFace*vec3(.44,.23,.086);
+    indirect*=mix(vec3(1.),vec3(.54,.66,.92),windowLight*suiteTime.z);
+    indirect+=vec3(3.25,1.87,.73)*pool*warm;
+    indirect+=vec3(.48,.26,.13)*warm*smoothstep(1.5,2.95,inRoom.y);
+    float beam=abs(fract((inRoom.x+.48*inRoom.z)*1.09)-.5);
+    indirect+=vec3(1.37,.54,.15)*suiteTime.y*windowLight*(1.-smoothstep(.405,.485,beam))*(1.-smoothstep(1.2,2.4,inRoom.y));
     reflectedLight.indirectDiffuse *= indirect;
     reflectedLight.directDiffuse *= mix(vec3(0.64), indirect, 0.76);
     reflectedLight.indirectSpecular *= min(vec3(1.0),indirect);`)
  }
  function hallLighting(shader){
+  shader.uniforms.corridorTime=timeMix;
   shader.vertexShader='varying vec3 hallXYZ;\n'+shader.vertexShader.replace('#include <project_vertex>',`
    vec4 indoor=vec4(transformed,1.);
    #ifdef USE_INSTANCING
@@ -63682,7 +63834,7 @@ const residence=(()=>{
    #endif
    hallXYZ=(modelMatrix*indoor).xyz;
    #include <project_vertex>`);
-  shader.fragmentShader='varying vec3 hallXYZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='uniform vec3 corridorTime; varying vec3 hallXYZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    float x=abs(hallXYZ.x),z=abs(hallXYZ.z);
    float dx=abs(x-17.7);
@@ -63696,11 +63848,12 @@ const residence=(()=>{
    float daylight=max(smoothstep(30.,35.5,x),core*smoothstep(5.,8.7,z));
    float lit=0.81+0.28*lamp-.08*min(span,2.);
    diffuseColor.rgb*=occ*(lit*vec3(1.035,1.,.966)+daylight*vec3(.27,.38,.45));
+   diffuseColor.rgb+=vec3(.28,.167,.061)*lamp*lamp*(.21+.79*smoothstep(1.,3.,y))*corridorTime.z;
   `)
  }
  function build(room,lightmap,oak,oakNormal){
   world.background=new THREE.Color(0xe3edf1);
-  world.add(new THREE.HemisphereLight(0xfffaf0,0xeadac6,1.62));
+  const hemi=new THREE.HemisphereLight(0xfffaf0,0xeadac6,1.62);world.add(hemi);
   const daylight=new THREE.DirectionalLight(0xf5faff,1.07);daylight.position.set(2,5,-4);world.add(daylight);
   const lamp=new THREE.PointLight(0xfff6dd,3.1,5,1.8);eye.add(lamp);lamp.position.set(0,.97,-.68);world.add(eye);
   const maple=oak||finish('Maple'),tile=finish('Tile'),cloth=finish('Cloth');tile.repeat.set(.833,.833);
@@ -63723,23 +63876,9 @@ const residence=(()=>{
   });
   const felt=cloth.clone();felt.colorSpace=THREE.NoColorSpace;
   const grout=tile.clone();grout.colorSpace=THREE.NoColorSpace;
-  const sky=texture(768,512,g=>{
-   const grd=g.createLinearGradient(0,0,0,512);
-   grd.addColorStop(0,'#8fc8ed');grd.addColorStop(.63,'#f5fcff');grd.addColorStop(1,'#b4d8d0');
-   g.fillStyle=grd;g.fillRect(0,0,768,512);
-   for(let j=0;j<6;j++){
-    const x=j*152-45,h=250+Math.random()*120;
-    g.fillStyle='#dae1dc';g.fillRect(x,h,137,300);g.fillStyle='#a7c5ce';
-    for(let a=0;a<5;a++)for(let b=0;b<5;b++)g.fillRect(x+10+a*25,h+14+b*34,13,18)
-   }
-   for(let j=0;j<1100;j++){
-    const x=Math.random()*768,y=421+Math.sin(x*.016)*40+Math.random()*160;
-    g.fillStyle=['#9fbd92','#7ea589','#c2cf9a','#89b498'][j%4];
-    g.beginPath();g.arc(x,y,Math.random()*14,0,TAU);g.fill()
-   }
-  });
-  const glass=new THREE.MeshBasicMaterial({map:sky,side:THREE.DoubleSide});
+  const glass=makeVista();
   const white=new THREE.MeshBasicMaterial({color:0xfffbe8});
+  applyLight=lightRig(hemi,daylight,lamp,white);
   room.traverse(o=>{
    if(!o.isMesh)return;
    const m=o.material;
@@ -64091,7 +64230,7 @@ const residence=(()=>{
   eye.position.copy(pos);eye.position.y+=Math.sin(walk)*Math.min(.017,vel.length()*.008);
   eye.rotation.set(pitch,-yaw,0,'YXZ');
   if(eye.aspect!==camera.aspect){eye.aspect=camera.aspect;eye.fov=eye.aspect<1?83:72;eye.updateProjectionMatrix()}
-  engine.render(world,eye);label()
+  applyLight(dt);engine.render(world,eye);label()
  }
  return {approach,get live(){return live},hotkey,onStart,display,render,leave}
 })();
