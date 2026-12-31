@@ -63617,8 +63617,8 @@ const residence=(()=>{
      float dir=dot(d.xz,side)/proj;
      float lateral=dot(cameraPosition.xz,side);
      float v=d.y/proj;
-     vec2 farUV=vec2(.389+.007*lateral+.27*dir,.44+.009*cameraPosition.y+.56*v);
-     vec2 leafUV=vec2(.28+.015*lateral+.245*dir,.444+.018*cameraPosition.y+.49*v);
+     vec2 farUV=vec2(.389+.007*lateral+.27*dir,.44+.009*cameraPosition.y+.56*atan(v));
+     vec2 leafUV=vec2(.28+.015*lateral+.245*dir,.444+.018*cameraPosition.y+.49*atan(v));
      vec4 farLayer=texture2D(uFar,farUV),nearLayer=texture2D(uNear,leafUV);
      float glow=smoothstep(.44,.89,farLayer.r-farLayer.g);
      vec3 masonry=mix(farLayer.rgb,vec3(.22,.29,.32),glow);
@@ -63633,6 +63633,9 @@ const residence=(()=>{
      vec3 col=mix(sky,block,farLayer.a);
      vec3 leaves=nearLayer.rgb*(uTime.x*vec3(1.36,1.18,1.04)+uTime.y*vec3(1.23,.68,.42)+uTime.z*vec3(.054,.096,.159));
      col=mix(col,leaves+.022,nearLayer.a*.983);
+     float ground=1.-smoothstep(.11,.249,leafUV.y);
+     vec3 grass=vec3(.139,.216,.109)*(.77+.19*sin(62.*leafUV.x)+.04*sin(801.*leafUV.x));
+     col=mix(col,grass*(uTime.x+uTime.y*.72+uTime.z*.14),ground);
      float fresnel=pow(1.-min(1.,proj),3.);
      col=mix(col,vec3(.34,.39,.41),.04+fresnel*.31);
      gl_FragColor=vec4(col,1.);
@@ -63663,6 +63666,184 @@ const residence=(()=>{
    mixColor(daylight.color,3);daylight.intensity=intensity(4);
    daylight.position.set(2-7*t.y,5-3.4*t.y,-4);
    mixColor(lamp.color,5);lamp.intensity=intensity(6);mixColor(white.color,7);
+  }
+ }
+
+ let refreshDetails=null;
+ // One set of close-range details moves between the visible rooms. Axes are
+ // local to the door, looking down -Z. No extra models are loaded per floor.
+ function detailKit(){
+  const extras=new THREE.Group(),labels=[],screens=[];
+  let which=null;
+  const atlas=texture(1536,1536,g=>{
+   g.fillStyle='#f1e7d3';g.fillRect(0,0,1536,1536);
+   // Original landscape for the two small laptop displays.
+   const skyColor=g.createLinearGradient(0,0,0,590);
+   skyColor.addColorStop(0,'#23394d');skyColor.addColorStop(.42,'#e18f72');skyColor.addColorStop(.59,'#f2c491');skyColor.addColorStop(.61,'#89b1bc');skyColor.addColorStop(1,'#28445e');
+   g.fillStyle=skyColor;g.fillRect(0,0,1024,592);
+   g.fillStyle='#fff1bf';g.beginPath();g.arc(736,230,59,0,TAU);g.fill();
+   for(let k=0;k<4;k++){
+    g.fillStyle=['#a37d83','#85687c','#52617a','#273c53'][k];
+    g.beginPath();g.moveTo(0,353);
+    for(let x=0;x<=1024;x+=3){
+     const y=168+k*40+60*Math.sin(.008*x+k*.54)+22*Math.sin(x*.027+k*.97)+5*Math.sin(.18*x);
+     g.lineTo(x,Math.min(352,y))
+    }
+    g.lineTo(1024,353);g.fill()
+   }
+   for(let j=0;j<165;j++){
+    const y=357+j*1.29;
+    g.fillStyle=j%3?'#ffe0ab7a':'#ffeac53a';
+    g.fillRect(711+Math.sin(8.3*j)*j*.72,y,12+38*Math.cos(.02*j),1.8)
+   }
+   g.textAlign='center';g.fillStyle='#fffbec';g.font='500 88px Arial';g.fillText('17:26',512,132);
+   g.font='20px Arial';g.fillText('L A K E S I D E',512,173);
+   // Matched keycap layout including a space bar and trackpad.
+   g.fillStyle='#26333e';g.fillRect(0,600,1024,644);
+   const rows=['1234567890','QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+   g.font='25px Arial';
+   rows.forEach((row,i)=>[...row].forEach((t,j)=>{
+    const x=513+(j-row.length/2)*96,y=622+78*i;
+    g.fillStyle='#56606a';g.beginPath();g.roundRect(x,y,90,70,9);g.fill();
+    g.fillStyle='#d9e5ea';g.fillText(t,x+45,y+43)
+   }));
+   g.fillStyle='#64717e';g.fillRect(270,941,490,54);g.fillStyle='#485561';
+   g.beginPath();g.roundRect(338,1022,350,185,14);g.fill();
+   const names=['微积分','线性代数','大学物理','程序设计','英语','工程制图','电路'];
+   names.forEach((title,i)=>{
+    const x=1033+70*i;
+    g.fillStyle=['#324850','#b65b39','#497466','#c89752','#34547d','#724540','#40615d'][i];
+    g.fillRect(x,0,68,466);g.fillStyle='#fbe8bd';g.fillRect(x+4,17,60,3);g.fillRect(x+4,441,60,3);
+    g.font='bold 33px Microsoft YaHei';[...title].forEach((t,j)=>g.fillText(t,x+34,84+41*j));
+    g.font='25px Arial';g.fillText('0'+(i+1),x+34,396)
+   });
+   // Ruled notebook with a graph, margin and stitched binding.
+   g.fillStyle='#fff7e5';g.fillRect(1031,490,496,722);
+   g.fillStyle='#b7caca';for(let i=0;i<19;i++)g.fillRect(1064,581+31*i,426,1.7);
+   g.fillStyle='#bc7050';g.fillRect(1112,502,1.8,678);
+   g.textAlign='left';g.fillStyle='#245573';g.font='bold 36px Georgia';g.fillText('Notes   /   01',1134,558);
+   g.font='italic 32px Georgia';g.fillText('y = sin x',1134,664);
+   g.fillRect(1137,777,337,2);g.fillRect(1300,696,2,165);
+   g.strokeStyle='#40689c';g.lineWidth=4;g.beginPath();
+   for(let i=0;i<330;i++)g.lineTo(1138+i,777-56*Math.sin((i-162)*.029));g.stroke();
+   for(let i=0;i<15;i++){g.fillStyle='#5e7076';g.fillRect(1041,513+i*46,19,8)}
+   // Vent slots and small rail decals.
+   g.fillStyle='#e8e7db';g.fillRect(0,1254,1010,265);
+   for(let j=0;j<5;j++){g.fillStyle='#666e70';g.fillRect(27,1276+j*45,951,16)}
+   g.fillStyle='#293d4c';g.fillRect(1036,1258,482,258);
+   g.fillStyle='#f6d086';g.font='bold 72px Arial';g.fillText('N   /   14',1080,1375);
+   g.fillStyle='#e9f1ed';g.font='31px Arial';g.fillText('NORTH  GARDEN',1081,1450)
+  });
+  atlas.anisotropy=4;
+  const page=[1034,494,489,713],displayArea=[3,3,1016,583],keyboard=[4,605,1015,620];
+  function quad(list,area,x,y,z,w,h,turn,flat=false){
+   const [a,b,c,d]=area,center=new THREE.Vector3(x,y,z);
+   const across=new THREE.Vector3(Math.cos(turn),0,-Math.sin(turn)),up=flat?new THREE.Vector3(-Math.sin(turn),0,-Math.cos(turn)):new THREE.Vector3(0,1,0);
+   for(const [i,j] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+    const p=center.clone().addScaledVector(across,(i-.5)*w).addScaledVector(up,(j-.5)*h);
+    list.push(p.x,p.y,p.z,(a+c*i)/1536,1-(b+d*(1-j))/1536)
+   }
+  }
+  for(const s of [-1,1])for(let n=0;n<2;n++){
+   const y=n?4.385:1.633,k=n?1:-1,side=-s*Math.PI/2;
+   const laptop=(n===0)===(s===1);
+   if(laptop){
+    quad(screens,displayArea,s*1.541,.946,-y+.16*k,.309,.18,side);
+    quad(labels,keyboard,s*1.394,.848,-y+.19*k,.369,.303,side,true)
+   }else quad(labels,page,s*1.372,.817,-y+.194*k,.330,.231,side,true);
+   for(let j=0;j<6+n;j++)quad(labels,[1036+70*j,3,60,460],s*1.451,1.395,-y-k*(-.585+j*.052),.044,.179,side);
+   quad(labels,[1042,1264,471,246],s*.781,2.145,-y,.225,.121,side)
+  }
+  quad(labels,[5,1258,993,252],.858,2.604,-6.982,.844,.065,0);
+  function draw(list,m){
+   const g=new THREE.BufferGeometry(),p=[],uv=[];
+   for(let i=0;i<list.length;i+=5){p.push(...list.slice(i,i+3));uv.push(list[i+3],list[i+4])}
+   g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+   g.computeVertexNormals();extras.add(new THREE.Mesh(g,m))
+  }
+  draw(labels,new THREE.MeshStandardMaterial({map:atlas,roughness:.78}));
+  draw(screens,new THREE.MeshBasicMaterial({map:atlas,toneMapped:false}));
+  const writingSurface=new THREE.MeshStandardMaterial({color:0x27333a,roughness:.48,metalness:.26});
+  for(const s of [-1,1]){
+   const basePlate=new THREE.Mesh(new THREE.BoxGeometry(.313,.029,.378),writingSurface);
+   basePlate.position.set(s*1.395,.832,s===1?-1.823:-4.195);extras.add(basePlate)
+  }
+  // Brushed basin and perforated drain covers. The edge falloff gives the
+  // trough a contact shadow without running a screen-space pass.
+  const basinMap=texture(384,1024,g=>{
+   const ramp=g.createLinearGradient(0,0,384,0);
+   for(const [p,c] of [[0,'#4a5b62'],[.13,'#85989e'],[.47,'#c5ced1'],[.9,'#939fa4'],[1,'#63747b']])ramp.addColorStop(p,c);
+   g.fillStyle=ramp;g.fillRect(0,0,384,1024);
+   for(let i=0;i<640;i++){g.fillStyle='rgba(50,65,77,'+Math.random()*.113+')';g.fillRect(Math.random()*384,0,1,1024)}
+   for(const y of [275,749]){
+    const x=204,halo=g.createRadialGradient(x,y,8,x,y,74);
+    halo.addColorStop(0,'#34424a');halo.addColorStop(1,'#34424a00');g.fillStyle=halo;g.fillRect(x-76,y-76,152,152);
+    for(const [r,c] of [[43,'#4d5a63'],[39,'#dae2e5'],[33,'#809199'],[27,'#bdc9ce']]){
+     g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()
+    }
+    g.fillStyle='#33434c';
+    for(let j=0;j<10;j++){
+     const a=TAU*j/10;g.beginPath();g.arc(x+20*Math.cos(a),y+20*Math.sin(a),4.2,0,TAU);g.fill()
+    }
+   }
+  });
+  const sink=new THREE.Mesh(new THREE.PlaneGeometry(.496,1.461),new THREE.MeshStandardMaterial({map:basinMap,metalness:.4,roughness:.34,envMap:scene.environment,envMapIntensity:.35}));
+  sink.rotation.x=-Math.PI/2;sink.position.set(-1.473,.682,-6.411);extras.add(sink);
+  const chrome=new THREE.MeshStandardMaterial({color:0xc0cbd0,metalness:.73,roughness:.19,envMap:scene.environment,envMapIntensity:.52});
+  const parts=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,18),chrome,10);
+  const pivotPart=new THREE.Object3D();let piece=0;
+  for(const z of [-6.072,-6.748]){
+   for(const [x,y,w,h,angle] of [[-1.721,.874,.043,.027,0],[-1.721,1.061,.032,.057,0],[-1.685,1.105,.011,.105,Math.PI/2],[-1.474,.977,.024,.033,0],[-1.721,1.09,.022,.027,0]]){
+    pivotPart.position.set(x,y,z);pivotPart.rotation.z=angle;pivotPart.scale.set(w,h,w);pivotPart.updateMatrix();
+    parts.setMatrixAt(piece++,pivotPart.matrix)
+   }
+  }
+  extras.add(parts);
+  // Off-axis mirror. The virtual eye is reflected across the wall plane and the
+  // frustum covers just the mirror rectangle. No mirror pass outside the wash area.
+  const cameraMirror=new THREE.PerspectiveCamera(),vx=-1.742,vy=1.716,vz=-6.412;
+  const max=compact?320:544;
+  const target=new THREE.WebGLRenderTarget(max,Math.round(max*.735),{depthBuffer:true,stencilBuffer:false});
+  const reflection=new THREE.MeshBasicMaterial({map:target.texture,color:0xe0ecf0});
+  const surface=new THREE.Mesh(new THREE.PlaneGeometry(1.594,1.154),reflection);
+  surface.rotation.y=Math.PI/2;surface.position.set(vx,vy,vz);
+  const uv=surface.geometry.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setX(i,1-uv.getX(i));
+  extras.add(surface);
+  const border=new THREE.MeshStandardMaterial({color:0x6c7c80,metalness:.6,roughness:.33});
+  for(const edge of [-1,1]){
+   const bar=new THREE.Mesh(new THREE.BoxGeometry(.035,1.192,.026),border);bar.position.set(vx,vy,vz+.805*edge);extras.add(bar)
+  }
+  const testFrustum=new THREE.Frustum(),VP=new THREE.Matrix4(),lastPos=new THREE.Vector3(1e3,0,0);
+  const oldLight=new THREE.Vector3(-1,-1,-1);
+  let refreshed=-20;
+  return ()=>{
+   const current=Math.abs(pos.z)>.93&&origin(pos.x)>2.48?
+    doors.find(d=>d.floor===level&&d.s*pos.z<0&&Math.abs(d.x-pos.x)<1.9):null;
+   if(which!==current){
+    extras.removeFromParent();which=current;
+    if(current)current.unit.add(extras);
+    refreshed=-20
+   }
+   if(!which)return;
+   const s=which.s,x=(eye.position.x-which.x)*s,y=eye.position.y-base,z=eye.position.z*s+1.3;
+   if(z> -3.72){surface.visible=false;return}
+   surface.visible=true;
+   eye.updateMatrixWorld();surface.updateWorldMatrix(true,false);
+   testFrustum.setFromProjectionMatrix(VP.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+   if(!testFrustum.intersectsObject(surface))return;
+   if(refreshed>0&&clock-refreshed<(compact ? .065 : .033))return;
+   if(refreshed>0&&lastPos.distanceToSquared(eye.position)<.000012&&oldLight.distanceToSquared(timeMix.value)<.00004)return;
+   const dist=x-vx,near=dist+.018,ratio=near/dist;
+   cameraMirror.position.set(which.x+s*(2*vx-x),eye.position.y,eye.position.z);
+   cameraMirror.rotation.set(0,-s*Math.PI/2,0);
+   cameraMirror.projectionMatrix.makePerspective((vz-.797-z)*ratio,(vz+.797-z)*ratio,(vy+.577-y)*ratio,(vy-.577-y)*ratio,near,16);
+   cameraMirror.projectionMatrixInverse.copy(cameraMirror.projectionMatrix).invert();
+   const previous=engine.getRenderTarget();
+   surface.visible=false;
+   try{engine.setRenderTarget(target);engine.render(world,cameraMirror)}
+   finally{engine.setRenderTarget(previous);surface.visible=true}
+   refreshed=clock;oldLight.copy(timeMix.value);lastPos.copy(eye.position)
   }
  }
 
@@ -63932,6 +64113,7 @@ const residence=(()=>{
    for(const x of [119,393])for(const y of [109,298])g.fillRect(x-35,y-14,70,37)
   });
   if(!lightmap)plane(room,0,.004,-3.75,3.78,7.48,new THREE.MeshBasicMaterial({map:ao,transparent:true,blending:THREE.MultiplyBlending,depthWrite:false})).rotation.x=-Math.PI/2;
+  const tints=new Map();
   const wall=0xf5efe3,trim=0x435459;
   const floor=tile.clone();floor.repeat.set(59,2.17);
   const ceramic=new THREE.MeshStandardMaterial({map:floor,color:0xd7d3c8});
@@ -64124,8 +64306,12 @@ const residence=(()=>{
      const index=doors.length%32+1;
      suite.traverse(o=>{
       if(!o.isMesh||!['Ocean','Sage'].includes(o.material.name))return;
-      o.material=o.material.clone();if(o.material.aoMap)o.material.onBeforeCompile=bakedDiffuse;
-      o.material.color.offsetHSL((((index+n)*3)%7)*.039-.1,0,0)
+      const tone=((index+n)*3)%7,key=o.material.name+tone;
+      if(!tints.has(key)){
+       const variant=o.material.clone();if(variant.aoMap)variant.onBeforeCompile=bakedDiffuse;
+       variant.color.offsetHSL(tone*.039-.1,0,0);tints.set(key,variant)
+      }
+      o.material=tints.get(key)
      });
 
     box(unit,0,2.697,.002,1.18,.806,.004,wall);
@@ -64155,7 +64341,12 @@ const residence=(()=>{
    batch(storey)
   }
   for(const mat of materials.values())if(mat.isMeshStandardMaterial)mat.onBeforeCompile=hallLighting;
-  for(const deck of decks)deck.userData.fixed=deck.children.filter(o=>o.name!=='doorUnit')
+  world.updateMatrixWorld(true);
+  for(const deck of decks){
+   deck.userData.fixed=deck.children.filter(o=>o.name!=='doorUnit');
+   deck.traverse(o=>{if(o.name!=='hinge')o.matrixAutoUpdate=false})
+  }
+  refreshDetails=detailKit();
  }
  function heightAt(x,z,previous=base){
   if(Math.abs(x)>35.11)return null;
@@ -64230,7 +64421,7 @@ const residence=(()=>{
   eye.position.copy(pos);eye.position.y+=Math.sin(walk)*Math.min(.017,vel.length()*.008);
   eye.rotation.set(pitch,-yaw,0,'YXZ');
   if(eye.aspect!==camera.aspect){eye.aspect=camera.aspect;eye.fov=eye.aspect<1?83:72;eye.updateProjectionMatrix()}
-  applyLight(dt);engine.render(world,eye);label()
+  applyLight(dt);refreshDetails();engine.render(world,eye);label()
  }
  return {approach,get live(){return live},hotkey,onStart,display,render,leave}
 })();
