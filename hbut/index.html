@@ -63110,13 +63110,10 @@ function jumpTo(i){
  if(i===northIndex&&location.hash==='#entry'){
   const [nx,nz]=northWorld(-17.7,-18.46);player.set(nx,terrain(nx,nz),nz);yaw=Math.PI/2+northAngle;pitch=.028
  }
- velocity.set(0,0,0);foot=0;stride=0;stepDistance=0;
+ velocity.set(0,0,0);locomotion.reset();foot=0;stride=0;stepDistance=0;
  if(visitor)visitor.rotation.y=Math.PI-yaw; if(visitor&&mode===0){visitor.position.copy(player);shadowCenter.x=1e5;updateView(0);updateHud()}
 }
-function actionTo(n){
- const a=acts[n];if(!a||a===action)return;
- if(action)action.fadeOut(.18);a.reset().fadeIn(.18).play();action=a
-}
+
 function blob(){
  const sheet=document.createElement('canvas');sheet.width=sheet.height=96;
  const c=sheet.getContext('2d'),grad=c.createRadialGradient(48,48,0,48,48,48);
@@ -63219,7 +63216,7 @@ async function prepare(){
  if(height<1.5||height>2.1)visitor.scale.multiplyScalar(1.76/height);
  mixer=new THREE.AnimationMixer(visitor);
  for(const c of human.animations)acts[c.name]=mixer.clipAction(c);
- actionTo('Idle');mixer.update(.25);poses=createPostures(visitor);scene.add(visitor);shadow=blob();await prop.prepare();
+ locomotion.init();mixer.update(.25);poses=createPostures(visitor);scene.add(visitor);shadow=blob();await prop.prepare();
  progress(85,'准备光影');
  jumpTo(selected);visitor.visible=true;lighting(Math.max(0,['day','sunset','night'].indexOf(new URLSearchParams(location.search).get('light'))));if(compact)tune(true);trackShadow();
  updateView(0);filterTrees();
@@ -63230,33 +63227,84 @@ async function prepare(){
  requestAnimationFrame(loop);checkFrame();void loadCampusFinishes()
 }
 
-function updateWalk(dt){
- let f=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-joystick.y;
- let r=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+joystick.x;
- const run=keys.has('ShiftLeft')||keys.has('ShiftRight')||Math.hypot(joystick.x,joystick.y)>.89;
- const pace=poses.step(dt,Math.hypot(f,r)>.1);
- if(poses.hold)velocity.set(0,0,0);
- const speed=pace*(run&&poses.height===0?5.6:2.19)/Math.max(1,Math.hypot(r,f));
- const s=Math.sin(yaw),c=Math.cos(yaw),k=1-Math.exp(-dt*15);
- velocity.x+=((s*f+c*r)*speed-velocity.x)*k;velocity.z+=((-c*f+s*r)*speed-velocity.z)*k;
- const steps=Math.max(1,Math.ceil(velocity.length()*dt/.075),jump.active?Math.ceil(dt*120):1),delta=dt/steps;
- let x0=player.x,z0=player.z;poses.approach?.(dt);
- for(let j=0;j<steps;j++){
-  let x=player.x+delta*velocity.x,z=player.z+delta*velocity.z;
-  if(!walkBlocked(x,player.z,player.y)&&poses.room(x,player.z))player.x=x;
-  if(!walkBlocked(player.x,z,player.y)&&poses.room(player.x,z))player.z=z;
-  updateSoles(delta);
+// Three.js AnimationMixer / AnimationAction, following the effective-weight pattern in
+// https://github.com/mrdoob/three.js/blob/dev/examples/webgl_animation_skinning_blending.html
+// Walk and Run on the bundled student have matching left foot contacts but unequal durations.
+const locomotion=(()=>{
+ const {damp,smoothstep,lerp}=THREE.MathUtils;
+ let phase=0,move=0,sprint=0,airborne=false,land=0;
+ function init(){
+  for(const k of ['Idle','Walk','Run']){
+   const clip=acts[k];clip.reset().setEffectiveTimeScale(k==='Idle'?1:0).setEffectiveWeight(k==='Idle'?1:0).play()
+  }
+  reset()
  }
- const x=player.x,z=player.z,dist=Math.hypot(x-x0,z-z0),v=dist/Math.max(dt,.0001);
- foot+=dist*(run?4.22:7.48);stride+=((jump.active?0:Math.min(v/2.25,1))-stride)*k;
- if(v>.14&&!poses.aligning){
-  let a=Math.atan2(x-x0,z-z0)-visitor.rotation.y;
-  visitor.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*14));
-  actionTo(v>3.25?'Run':'Walk');
-  if(action)action.timeScale=clamp(v/(v>3.25?4.1:1.48),.62,1.65)
- }else actionTo('Idle');
- mixer.update(dt);poses.pose(dt,v,dist);trackShadow();stepDistance+=dist
+ function reset(){
+  phase=move=sprint=land=0;airborne=false;
+  if(!acts.Idle)return;
+  for(const k of ['Idle','Walk','Run']){
+   const a=acts[k];a.time=0;a.setEffectiveWeight(k==='Idle'?1:0)
+  }
+  action=acts.Idle
+ }
+ function tick(dt,v,travel,air,aligning){
+  const goal=aligning?0:smoothstep(v,.045,1.07);
+  move=damp(move,goal,goal>move?18:24,dt);
+  if(move<.001&&goal===0)move=0;
+  sprint=damp(sprint,smoothstep(v,2.24,4.84),13,dt);
+  const walkWeight=move*(1-sprint),runWeight=move*sprint;
+  acts.Idle.setEffectiveWeight(1-move);
+  acts.Walk.setEffectiveWeight(walkWeight);
+  acts.Run.setEffectiveWeight(runWeight);
+  if(!air)phase=(phase+travel/lerp(1.74,2.91,sprint))%1;
+  for(const a of [acts.Walk,acts.Run])a.time=phase*a.getClip().duration;
+  action=move<.5?acts.Idle:runWeight>walkWeight?acts.Run:acts.Walk;
+  if(airborne&&!air)land=.24;
+  airborne=air;land=Math.max(0,land-dt);
+  mixer.update(dt)
+ }
+ return {init,reset,tick,get phase(){return phase},get compression(){return .029*Math.sin(Math.PI*land/.24)}}
+})();
+function driveInput(){
+ const radial=Math.hypot(joystick.x,joystick.y),gain=radial>.075?Math.min(1,(radial-.075)/.86)/radial:0;
+ const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-joystick.y*gain;
+ const right=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+joystick.x*gain;
+ const mag=Math.hypot(forward,right),norm=Math.max(1,mag),s=Math.sin(yaw),c=Math.cos(yaw);
+ const run=keys.has('ShiftLeft')||keys.has('ShiftRight')?1:THREE.MathUtils.smoothstep(radial,.81,.99);
+ return {x:(s*forward+c*right)/norm,z:(-c*forward+s*right)/norm,mag,run}
 }
+function response(x,z,targetX,targetZ){
+ if(!targetX&&!targetZ)return 27;
+ if(x*targetX+z*targetZ<0)return 23;
+ return Math.hypot(targetX,targetZ)<Math.hypot(x,z)?17:12.5
+}
+function turnToward(from,to,dt){
+ const delta=Math.atan2(Math.sin(to-from),Math.cos(to-from));
+ return from+clamp(THREE.MathUtils.damp(0,delta,20,dt),-13*dt,13*dt)
+}
+function updateWalk(dt){
+ const dir=driveInput(),pace=poses.step(dt,dir.mag>.1);
+ if(poses.hold)velocity.set(0,0,0);
+ const speed=pace*(2.19+(poses.height===0?dir.run*3.41:0));
+ const vx=dir.x*speed,vz=dir.z*speed,damp=THREE.MathUtils.damp;
+ const steps=Math.max(1,Math.ceil(dt*(jump.active?120:90))),delta=dt/steps;
+ const x0=player.x,z0=player.z;poses.approach?.(dt);
+ for(let j=0;j<steps;j++){
+  const rate=response(velocity.x,velocity.z,vx,vz);
+  velocity.x=damp(velocity.x,vx,rate,delta);velocity.z=damp(velocity.z,vz,rate,delta);
+  const x=player.x+delta*velocity.x,z=player.z+delta*velocity.z;
+  if(!walkBlocked(x,player.z,player.y)&&poses.room(x,player.z))player.x=x;else velocity.x=0;
+  if(!walkBlocked(player.x,z,player.y)&&poses.room(player.x,z))player.z=z;else velocity.z=0;
+  updateSoles(delta)
+ }
+ const dx=player.x-x0,dz=player.z-z0,dist=Math.hypot(dx,dz),v=dist/Math.max(dt,.0001);
+ if(v>.12&&!poses.aligning)visitor.rotation.y=turnToward(visitor.rotation.y,Math.atan2(dx,dz),dt);
+ locomotion.tick(dt,v,dist,jump.air,poses.aligning);
+ foot=locomotion.phase*TAU*2;
+ stride=damp(stride,jump.active?0:Math.min(v/2.19,1),17,dt);
+ poses.pose(dt,v,dist);trackShadow();stepDistance+=dist
+}
+
 function updateView(dt){
  let {x,y,z}=player;
  visitor.visible=third;shadow.visible=third;
@@ -63267,7 +63315,7 @@ function updateView(dt){
  visitor.position.set(x,ground+lift+.018,z);shadow.position.set(x,ground+.039,z);
  const s=Math.sin(yaw),c=Math.cos(yaw);
  if(!third){
-  camera.position.set(x,y+poses.eye+(.024-.013*poses.height)*stride*Math.sin(foot),z+.38*(poses.seated||0));
+  camera.position.set(x,y+poses.eye-locomotion.compression+(.017-.009*poses.height)*stride*Math.sin(foot),z+.38*(poses.seated||0));
   camera.rotation.set(pitch,-yaw,0,'YXZ');
  }else{
   const base=y+poses.centre;z+=.42*(poses.seated||0);
@@ -63533,6 +63581,74 @@ const residence=(()=>{
  const hall=button(nav,'走廊 <small> Q </small>',()=>place(false));
  const levels=document.createElement('div');levels.className='levels';nav.append(levels);
  const tabs=floors.map((_,i)=>button(levels,(i+1)+'F',()=>go(i+1)));
+ const postureButton=button(nav,'蹲下 <small>C</small>',()=>posture.crouch());
+ const sitButton=button(nav,'坐下 <small>X</small>',()=>posture.sit());
+ postureButton.setAttribute('aria-keyshortcuts','C');sitButton.setAttribute('aria-keyshortcuts','X');
+ const posture=(()=>{
+  const {damp,smoothstep,lerp}=THREE.MathUtils;
+  let low=false,bend=0,seat=null,bob=0,step=0,lift=0,readyToRise=false;
+  const near=()=>pos.z>2.28&&pos.z<6.14&&pos.x-pivot(pos.x)>-1.8&&pos.x-pivot(pos.x)<-.28;
+  function buttons(){
+   postureButton.hidden=!live||!!seat;sitButton.hidden=!live||(!seat&&!near());
+   const a=low?'站起':'蹲下',b=seat?'起身':'坐下';
+   if(postureButton.dataset.pose!==a){postureButton.innerHTML=a+' <small>C</small>';postureButton.dataset.pose=a}
+   if(sitButton.dataset.pose!==b){sitButton.innerHTML=b+' <small>X</small>';sitButton.dataset.pose=b}
+   postureButton.setAttribute('aria-pressed',String(low));sitButton.setAttribute('aria-pressed',String(!!seat))
+  }
+  function reset(){
+   low=false;seat=null;bend=bob=step=lift=0;readyToRise=false;
+   vel.set(0,0);buttons()
+  }
+  function crouch(){
+   if(!live||seat)return;
+   low=!low;buttons()
+  }
+  function sit(){
+   if(!live)return;
+   if(seat){seat.exit=true;return}
+   if(!near()){notify('到门厅或公共区的木长椅旁按 X 坐下');return}
+   low=false;vel.set(0,0);readyToRise=false;
+   const dz=clamp(Math.round((pos.z-4.22)/1.072),-1,1)*1.072+4.22;
+   const delta=Math.PI/2-yaw;
+   seat={dx:pivot(pos.x)-2.024-pos.x,dz:dz-pos.z,t:0,angle:Math.atan2(Math.sin(delta),Math.cos(delta)),exit:false};
+   buttons();notify('移动或按 X 起身 · 鼠标自由环顾')
+  }
+  function update(dt){
+   const input=driveInput(),beforeX=pos.x,beforeZ=pos.z,beforeH=base;
+   if(seat){
+    if(input.mag<.07)readyToRise=true;
+    if(readyToRise&&input.mag>.12)seat.exit=true;
+    const old=smoothstep(seat.t,0,1);
+    seat.t=clamp(seat.t+dt*(seat.exit?-2.3:1.62),0,1);
+    if(!seat.exit)yaw+=seat.angle*(smoothstep(seat.t,0,1)-old);
+    else if(seat.t===0)seat=null
+   }
+   bend=damp(bend,low?1:0,13,dt);
+   const zone=origin(pos.x)<2.5&&pos.z< -1.8;
+   const speed=seat?0:lerp((1.92+1.48*input.run)*(zone ? .82:1),.89,bend);
+   const n=Math.max(1,Math.ceil(dt*90)),h=dt/n;
+   for(let i=0;i<n&&!seat;i++){
+    const vx=input.x*speed,vz=input.z*speed,k=response(vel.x,vel.y,vx,vz);
+    vel.x=damp(vel.x,vx,k,h);vel.y=damp(vel.y,vz,k,h);
+    const x=pos.x+h*vel.x,z=pos.z+h*vel.y;
+    advance(x,pos.z);if(Math.abs(pos.x-x)>1e-6)vel.x=0;
+    advance(pos.x,z);if(Math.abs(pos.z-z)>1e-6)vel.y=0
+   }
+   const distance=Math.hypot(pos.x-beforeX,pos.z-beforeZ),v=distance/Math.max(dt,.0001);
+   const stairs=zone&&Math.abs(base-beforeH)>.0001;
+   step=(step+distance*TAU/(stairs ? .36:lerp(.758+input.run*.26,.53,bend)))%(TAU*2);
+   bob=damp(bob,Math.min(1,v/1.82),v>.1?13:25,dt);
+   lift=damp(lift+beforeH-base,0,18,dt);
+   const sink=seat?smoothstep(seat.t,.15,1):0,t=seat?smoothstep(seat.t,0,.87):0;
+   pos.y=base+1.554;
+   eye.position.copy(pos);
+   eye.position.x+=seat?seat.dx*t:0;eye.position.z+=seat?seat.dz*t:0;
+   eye.position.y+=lift+Math.sin(step)*bob*(zone ? .007:.014)*(1-.45*bend)-bend*.48-sink*.337;
+   buttons()
+  }
+  return {reset,buttons,update,crouch,sit}
+ })();
+
  const timeMix={value:new THREE.Vector3(1,0,0)};
  let applyLight=null;
  const skyNames=['晴昼','日落','蓝夜'];
@@ -63849,6 +63965,7 @@ const residence=(()=>{
 
  style.textContent+='#suiteNav #roomTime{background:#163c44ee;color:#fff4d4;white-space:nowrap}#hud.inside #suiteNav{flex-wrap:wrap;max-width:94vw}#suiteNav #roomTime[hidden]{display:none!important}@media(max-width:600px){#suiteNav #roomTime{order:-1}#suiteNav .levels{order:3}}';
  function display(){
+  posture.buttons();
   if(sunButton.hidden===live)setTimeButton();
   nav.hidden=!(live||canEnter());enter.hidden=live;exit.hidden=hall.hidden=!live;levels.style.display=live?'flex':'none';
   hud.classList.toggle('inside',live);
@@ -63872,7 +63989,7 @@ const residence=(()=>{
   if(name!==last||$('spotname').textContent!==name)set($('spotname'),last=name)
  }
  function place(room,entry=false){
-  release();vel.set(0,0);base=(level-1)*H;
+  release();posture.reset();base=(level-1)*H;
   pos.set(room?centers[0]:-17.7,base+1.55,room?-2.19:entry?7.83:.26);
   yaw=room?0:entry?-.11:-1.36;pitch=room?-.06:-.079;label()
  }
@@ -63904,7 +64021,7 @@ const residence=(()=>{
    if(!canEnter()||!playing||live)return;
    const [along,across]=northLocal(player.x,player.z);
    if(c&&(Math.abs(along-c)>1.66||across< -11.26))return;
-   previousLook=[yaw,pitch];live=true;portal=c;prop.stop();prop.restore();
+   previousLook=[yaw,pitch];live=true;posture.reset();portal=c;prop.stop();prop.restore();
    if(c){
     level=1;base=0;pos.set(c+clamp(along-c,-1.28,1.28),1.55,8.02);
     yaw-=bearingIn;pitch=clamp(pitch,-.45,.35);vel.set(0,0);
@@ -63927,7 +64044,7 @@ const residence=(()=>{
  }
  function leave(c=0){
   if(!live)return;
-  live=false;
+  live=false;posture.reset();
   if(c||portal){
    const [x,z]=northWorld(c||portal,-11.68);
    player.set(x,terrain(x,z),z);poses.reset();yaw=c?yaw+bearingIn:bearingIn+Math.PI;pitch=clamp(pitch,-.42,.34)
@@ -63943,6 +64060,8 @@ const residence=(()=>{
  function hotkey(e){
   if(e.code==='KeyB'&&(live||canEnter())){if(live)leave();else open(false);return true}
   if(!live)return false;
+  if(e.code==='KeyC'){posture.crouch();return true}
+  if(e.code==='KeyX'){posture.sit();return true}
   if(e.code==='KeyL'){cycleDay();return true}
   if(/^Digit[1-6]$/.test(e.code))go(+e.code[5]);else if(e.code==='KeyQ')place(false);
   else if(e.code==='KeyG')notify('室内为参观模式 · B 返回楼外');
@@ -64389,11 +64508,6 @@ const residence=(()=>{
  }
 
   function render(dt){
-  const f=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-joystick.y;
-  const r=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+joystick.x;
-  const scale=(keys.has('ShiftLeft')?3.4:1.92)/Math.max(1,Math.hypot(f,r)),sn=Math.sin(yaw),cs=Math.cos(yaw);
-  const k=1-Math.exp(-17*dt);
-  vel.x+=((sn*f+cs*r)*scale-vel.x)*k;vel.y+=((-cs*f+sn*r)*scale-vel.y)*k;
   const within=origin(pos.x)>2.5&&Math.abs(pos.z)>1.68;
   const solo=within&&(Math.sign(pos.z)*Math.cos(yaw)<-.93||
     (Math.abs(pos.z)>3.35&&!doors.some(d=>d.floor===level&&d.amount>0)));
@@ -64410,15 +64524,8 @@ const residence=(()=>{
    d.hinge.rotation.y=d.amount*d.amount*(3-2*d.amount)*Math.PI/2;
    d.suite.visible=d.amount>0||(-d.s*pos.z>1&&Math.abs(pos.x-d.x)<1.91)
   }
-  const n=Math.max(1,Math.ceil(vel.length()*dt/.045));
-  for(let i=0;i<n;i++){
-   const x=pos.x+vel.x*dt/n,z=pos.z+vel.y*dt/n;
-   advance(x,pos.z);advance(pos.x,z)
-  }
+  posture.update(dt);
   if(level===1&&pos.z>8.43&&origin(pos.x)<1.46){leave(pivot(pos.x));return}
-  pos.y=base+1.554;
-  walk+=vel.length()*dt*5.1;
-  eye.position.copy(pos);eye.position.y+=Math.sin(walk)*Math.min(.017,vel.length()*.008);
   eye.rotation.set(pitch,-yaw,0,'YXZ');
   if(eye.aspect!==camera.aspect){eye.aspect=camera.aspect;eye.fov=eye.aspect<1?83:72;eye.updateProjectionMatrix()}
   applyLight(dt);refreshDetails();engine.render(world,eye);label()
