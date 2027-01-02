@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
-<title>裂隙港 · RIFT 07</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23061528'/%3E%3Cpath d='M6 25L13 7H27L23 17H17L21 25' stroke='%2368ffdb' stroke-width='4' fill='none'/%3E%3C/svg%3E"><title>裂隙港 · RIFT 07</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;overflow:hidden;background:#08162b;color:#f4fdff;font-family:system-ui,"Microsoft YaHei",sans-serif;touch-action:none}
@@ -62200,7 +62200,17 @@ let time=0,playing=false,started=false,armed=true,held=false,focus=false,shots=0
 let yaw=0,pitch=-.055,height=0,rise=0,walk=0,aimId=-1,stickId=-1,lastX=0,lastY=0,hideGun=0,locked=false;
 const axis=new T.Vector2(),speed=new T.Vector2(),keys=new Set();
 async function asset(name,gz=false){
- const r=await fetch(name);
+ for(let attempt=0;attempt<3;attempt++){
+  try{return await fetchModel(name+(attempt?'?try='+attempt:''),gz)}
+  catch(err){
+   if(attempt===2)throw err;
+   $('play').textContent='正在重试 '+(attempt+1)+' / 2';
+   await new Promise(resolve=>setTimeout(resolve,450*(attempt+1)))
+  }
+ }
+}
+async function fetchModel(name,gz){
+ const r=await fetch(name,{signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(25000):undefined});
  if(!r.ok)throw Error(name+' '+r.status);
  const bytes=gz?await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():await r.arrayBuffer();
  return new GLTFLoader().parseAsync(bytes,'')
