@@ -75,6 +75,10 @@ kbd{font:600 12px/1.3 Arial;display:inline-block;padding:2px 5px;margin-right:4p
 #gunStatus{overflow:hidden;max-width:calc(100vw - 46px)}#gunFill{position:absolute;bottom:0;left:0;width:100%;height:3px;background:#ffd28d;transform-origin:left center}#gunStatus.empty #gunCount{color:#ff9078}.aim.sighted{width:3px;height:3px;border:none;background:#fff}#gunStatus[hidden]{display:none}#gunStatus strong{font-size:14px;letter-spacing:.06em}#gunCount{color:#ffd69e;font-weight:700}
 #destinations #northDestination{order:-1;background:#f8e7df;color:#8f321f;font-weight:700;border:1px solid #d89b84}
 #destinations #northDestination:is(.current,:hover,:focus-visible){background:#953c26;color:#fff}
+#cover #orbitLink{display:inline-flex;align-items:center;justify-content:center;color:white;text-decoration:none;white-space:nowrap;pointer-events:auto;width:auto}
+@media(max-width:760px){#cover #orbitLink{font-size:12px;padding:0 10px}#cover .tools{gap:4px}}
+@media(max-width:445px){#cover .fullscreen{display:none}#cover .brand small{display:none}#cover .brand strong{font-size:16px;letter-spacing:.03em}}
+@media(max-width:355px){#cover .brand svg{display:none}}
 </style>
 </head>
 <body>
@@ -90,7 +94,7 @@ kbd{font:600 12px/1.3 Arial;display:inline-block;padding:2px 5px;margin-right:4p
 <section id="cover">
 <img class="poster" id="hero" alt="湖北工业大学校园三维渲染"><div class="shade"></div>
 <header class="top"><div class="brand"><svg><use href="#university"/></svg><div><strong>湖北工业大学</strong><small>HUBEI UNIVERSITY OF TECHNOLOGY</small></div></div>
-<div class="tools"><button class="pill" id="about" aria-label="漫游指南"><svg><use href="#guide"/></svg><span>漫游指南</span></button><button class="round fullscreen" aria-label="切换全屏"><svg><use href="#full"/></svg></button></div></header>
+<div class="tools"><a id="orbitLink" class="pill" href="orbit.html">星环训练场</a><button class="pill" id="about" aria-label="漫游指南"><svg><use href="#guide"/></svg><span>漫游指南</span></button><button class="round fullscreen" aria-label="切换全屏"><svg><use href="#full"/></svg></button></div></header>
 <div id="entry"><div class="eyebrow">武汉　 /　南湖之畔</div><h1 id="heading">图书馆</h1>
 <div id="loc"><svg><use href="#pin"/></svg><span id="subtitle">东广场 · 中轴线</span></div>
 <div id="modes"><button class="active" data-mode="0">步行</button><button data-mode="1">巡航</button><button data-mode="2">沙盘</button><button data-mode="3">环绕</button></div><button id="go" disabled><span id="goText">准备场景</span><svg viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></svg><i id="loadbar"></i></button></div>
